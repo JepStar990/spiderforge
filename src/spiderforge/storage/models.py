@@ -98,7 +98,8 @@ class SiteMetaRow(Base):
     """Per-site metadata: last seen schema fingerprint + config version.
 
     Drift detection compares the fingerprint; the version tells whether the
-    change was an intentional, protocol-compliant config bump.
+    change was an intentional, protocol-compliant config bump. The active
+    config (as of last promotion) and shadow statistics live here too.
     """
 
     __tablename__ = "site_meta"
@@ -106,6 +107,8 @@ class SiteMetaRow(Base):
     site_slug: Mapped[str] = mapped_column(String(64), primary_key=True)
     schema_fingerprint: Mapped[str] = mapped_column(String(128))
     config_version: Mapped[int] = mapped_column(Integer, default=1)
+    active_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    shadow_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
     )

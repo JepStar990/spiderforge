@@ -42,8 +42,11 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     del args
     import asyncio
 
+    from spiderforge.browser.fetcher import PlaywrightFetcher
+    from spiderforge.browser.pool import BrowserPool
     from spiderforge.config import SiteRegistry
     from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
+    from spiderforge.extraction.shadow import ShadowRunner
     from spiderforge.http.client import build_client
     from spiderforge.http.fetcher import StaticFetcher
     from spiderforge.http.ratelimit import build_limiter
@@ -72,7 +75,11 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     extractor = ExtractionEngine(health=health)
     validator = ContractValidator(storage)
     gate = QuarantineGate(storage)
-    stage = ExtractValidateStoreStage(storage, extractor, validator, gate)
+    shadow = ShadowRunner(extractor, storage)
+    stage = ExtractValidateStoreStage(storage, extractor, validator, gate, shadow)
+
+    browser_pool = BrowserPool(budget=settings.browser_budget_total)
+    browser_fetcher = PlaywrightFetcher(browser_pool)
 
     worker = CrawlWorker(
         queue,
@@ -80,6 +87,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         limiter,
         registry,
         static_fetcher,
+        browser_fetcher=browser_fetcher,
         content_stage=stage,
         concurrency=settings.worker_concurrency,
     )
@@ -89,6 +97,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
 
     async def main_async() -> None:
         metrics_runner = await start_metrics_server(settings.metrics_port)
+        await browser_pool.start()
         print(
             f"spiderforge worker: metrics on :{settings.metrics_port}, "
             f"concurrency={settings.worker_concurrency}"
@@ -96,6 +105,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         try:
             await asyncio.gather(worker.run(), scheduler.run())
         finally:
+            await browser_pool.stop()
             await metrics_runner.cleanup()
             await client.aclose()
             await engine.dispose()

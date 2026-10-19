@@ -19,6 +19,7 @@ from spiderforge.contracts.models import (
     ValidationAction,
 )
 from spiderforge.extraction.engine import ExtractionEngine
+from spiderforge.extraction.shadow import ShadowRunner
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline.scheduler import make_seed_due_at
@@ -37,24 +38,38 @@ class ExtractValidateStoreStage:
         engine: ExtractionEngine,
         validator: ContractValidator,
         gate: QuarantineGate,
+        shadow: ShadowRunner | None = None,
     ) -> None:
         self._storage = storage
         self._engine = engine
         self._validator = validator
         self._gate = gate
+        self._shadow = shadow
 
     async def __call__(
         self, result: FetchResult, config: SiteConfig, state: CrawlState
     ) -> CrawlState:
         now = datetime.now(UTC)
-        extraction = await self._engine.extract(result.body or b"", config)
-        records = build_records(extraction, config, result.url, fetched_at=now)
+
+        # Shadow mode: a version bump runs the new config against the stored
+        # active one — one fetch, two parses, storage always from active.
+        store_config = config
+        if self._shadow is not None:
+            decision = await self._shadow.resolve(config)
+            store_config = decision.store_config
+            if decision.shadow_config is not None:
+                await self._shadow.evaluate(
+                    result.body or b"", decision.store_config, decision.shadow_config
+                )
+
+        extraction = await self._engine.extract(result.body or b"", store_config)
+        records = build_records(extraction, store_config, result.url, fetched_at=now)
 
         state.content_hash = result.content_hash
         state.etag = result.etag
         state.last_modified = result.last_modified
         state.updated_at = now
-        state.next_due_at = make_seed_due_at(config.crawl_interval_seconds, now)
+        state.next_due_at = make_seed_due_at(store_config.crawl_interval_seconds, now)
         state.state = CrawlStateEnum.ACTIVE
         state.error_count = 0
         state.last_error = None
@@ -66,22 +81,22 @@ class ExtractValidateStoreStage:
             log.warning("no_records_extracted", site=config.slug, url=result.url)
             return state
 
-        report = await self._validator.validate(records, config, result.url)
+        report = await self._validator.validate(records, store_config, result.url)
 
         if report.action == ValidationAction.STORE:
             # Exact dedupe is enforced by the unique record_hash index;
             # already-known hashes are counted, not re-inserted.
             await self._storage.save_records(records, state)
-            metrics.RECORDS_STORED.labels(config.slug).inc(len(records))
+            metrics.RECORDS_STORED.labels(store_config.slug).inc(len(records))
             log.info(
                 "records_stored",
-                site=config.slug,
+                site=store_config.slug,
                 count=len(records),
                 duplicates=report.is_duplicate,
                 url=result.url,
             )
         else:
-            await self._gate.handle(records, report, config.slug)
+            await self._gate.handle(records, report, store_config.slug)
             await self._storage.upsert_state(state)
 
         return state

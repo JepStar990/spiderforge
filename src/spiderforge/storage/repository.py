@@ -18,6 +18,7 @@ from spiderforge.contracts.models import (
     CrawlState,
     CrawlStateEnum,
     ScrapedRecord,
+    SiteConfig,
     ValidationReport,
 )
 from spiderforge.storage.models import (
@@ -234,4 +235,53 @@ class PostgresRepository:
                     config_version=version,
                 )
             )
+            await session.commit()
+
+    async def get_active_config(self, site_slug: str) -> SiteConfig | None:
+        """The promoted (active) site config, or None if never promoted."""
+        async with self._sessions() as session:
+            row = await session.get(SiteMetaRow, site_slug)
+            if row is None or row.active_config is None:
+                return None
+            return SiteConfig.model_validate(row.active_config)
+
+    async def set_active_config(self, site_slug: str, config: SiteConfig) -> None:
+        """Promote a config to active (keeps existing fingerprint/version)."""
+        async with self._sessions() as session:
+            row = await session.get(SiteMetaRow, site_slug)
+            if row is None:
+                session.add(
+                    SiteMetaRow(
+                        site_slug=site_slug,
+                        schema_fingerprint="",
+                        config_version=config.version,
+                        active_config=config.model_dump(mode="json"),
+                    )
+                )
+            else:
+                row.active_config = config.model_dump(mode="json")
+                row.config_version = config.version
+            await session.commit()
+
+    async def get_shadow_stats(self, site_slug: str) -> dict[str, int]:
+        async with self._sessions() as session:
+            row = await session.get(SiteMetaRow, site_slug)
+            if row is None or row.shadow_stats is None:
+                return {}
+            return {str(k): int(v) for k, v in row.shadow_stats.items()}
+
+    async def set_shadow_stats(self, site_slug: str, stats: dict[str, int]) -> None:
+        async with self._sessions() as session:
+            row = await session.get(SiteMetaRow, site_slug)
+            if row is None:
+                session.add(
+                    SiteMetaRow(
+                        site_slug=site_slug,
+                        schema_fingerprint="",
+                        config_version=1,
+                        shadow_stats=dict(stats),
+                    )
+                )
+            else:
+                row.shadow_stats = dict(stats)
             await session.commit()

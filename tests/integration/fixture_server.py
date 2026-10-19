@@ -38,6 +38,7 @@ class FixtureServer:
         self.app.router.add_get("/page/hello", self._hello)
         self.app.router.add_get("/page/mutable", self._mutable)
         self.app.router.add_get("/page/broken", self._broken)
+        self.app.router.add_get("/page/js", self._js)
         self.app.router.add_get("/errors/transient", self._transient)
         self.app.router.add_get("/errors/sustained", self._sustained)
         self.app.router.add_get("/rate-limited", self._rate_limited)
@@ -103,6 +104,24 @@ class FixtureServer:
             / "broken_page.html"
         ).read_bytes()
         return web.Response(body=html, content_type="text/html")
+
+    async def _js(self, request: web.Request) -> web.Response:
+        """Content exists only AFTER JavaScript runs — static fetch sees nothing."""
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>JS Page</title></head>
+<body>
+  <div id="container"></div>
+  <script>
+    document.getElementById("container").innerHTML =
+      '<article data-id="js-1"><h1>Rendered by JavaScript</h1>' +
+      '<span class="byline">JS Author</span>' +
+      '<time datetime="2026-02-01">Feb 1, 2026</time>' +
+      '<div class="content">This content does not exist in the raw HTML.</div></article>';
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
 
     async def _mutable(self, request: web.Request) -> web.Response:
         self.mutable_counter += 1
