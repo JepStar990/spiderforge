@@ -25,10 +25,9 @@ class MemoryQueue:
         await self._queue.put(job)
 
     async def get(self) -> CrawlJob | None:
-        try:
-            return await self._queue.get()
-        except asyncio.CancelledError:
-            return None
+        # Cancellation MUST propagate: swallowing it here turns worker loops
+        # into zombies that never terminate and hang event-loop shutdown.
+        return await self._queue.get()
 
     async def ack(self, job: CrawlJob) -> None:
         self._inflight.discard((job.site_slug, job.url))

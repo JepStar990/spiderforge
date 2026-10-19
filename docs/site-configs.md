@@ -1,0 +1,101 @@
+# Site Config Guide
+
+Adding a new site = adding one YAML file in `configs/sites/`. **No core code
+changes.** This guide is the contract for writing configs that survive
+website changes.
+
+## Minimal example
+
+```yaml
+slug: my-site                # ^[a-z0-9][a-z0-9-]*$
+name: My Site
+version: 1                   # BUMP whenever selectors change (shadow mode)
+schema_version: 1
+base_url: https://mysite.example.com
+urls:                        # or sitemap_urls:
+  - https://mysite.example.com/items/1
+crawl_interval_seconds: 86400
+fields:
+  - name: title
+    type: str
+    required: true
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].name | [0]"
+      - kind: css
+        selector: "h1"
+```
+
+Validate immediately: `spiderforge validate-config`.
+
+## Strategy kinds and preference order
+
+Declare strategies in **stability order** — first success wins:
+
+1. `jsonld` — structured data (`<script type="application/ld+json">`).
+   jmespath over the normalized graph: `graph[?type=='Article'].headline | [0]`.
+   Most stable signal on modern sites. **Always try this first.**
+2. `microdata` — `itemprop="..."` attributes.
+3. `attribute` — stable attributes: `data-*`, `itemprop`. Use
+   `attribute: "datetime"` etc. to read a specific attribute.
+4. `css` / `xpath` — geometry selectors. Prefer semantic classes; avoid
+   positional selectors (`nth-child`, deep descendant chains) — they break
+   first.
+5. `regex` — pattern over the page text, one capture group.
+6. `plugin` — escape hatch: a `SiteParserPlugin` subclass by dotted path.
+   Needed only when the page cannot be expressed declaratively.
+
+`attribute` is an optional second field for css/xpath/attribute kinds
+(e.g. read `href`, `content`, `datetime` instead of text).
+
+## Field types and transforms
+
+Types: `str, int, float, bool, price_cents, datetime, url`.
+Transforms run in order before strict coercion: `strip, lower, upper,
+to_int, to_float, to_bool, price_to_cents, iso_date, split_first,
+regex_extract`. A coercion failure counts as a strategy failure (selector
+health), never a silent default.
+
+`required: true` fields gate storage: batches with missing required fields
+are **quarantined**. `is_business_key: true` marks dedupe keys.
+
+## Rate limits — stay polite
+
+```yaml
+rate_limit:
+  bucket: {rate: 2.0, burst: 4}          # sustained req/s + burst
+  aimd:
+    initial_concurrency: 2
+    max_concurrency: 6
+    window_requests: 20
+    error_ratio_threshold: 0.05
+    latency_p99_ms: 3000.0
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 20
+    recovery_timeout_s: 60.0
+    half_open_probes: 2
+```
+
+429s never break the circuit. Retries only cover 429/500/502/503/timeouts.
+
+## The version protocol (anti-breakage)
+
+1. Site changes → selectors fail → alerts fire (`SelectorUnhealthy`,
+   quarantine rate up).
+2. Fix the selectors in the YAML **and bump `version`**.
+3. The new config runs in **shadow mode**: parses alongside the active
+   config, storage untouched. After 10 clean batches it auto-promotes.
+4. Editing selectors WITHOUT a version bump fires `SchemaDriftDetected`.
+
+## JS-heavy sites
+
+```yaml
+requires_js: true
+browser_budget: 1          # concurrent pages per site
+browser_timeout_s: 30.0
+```
+
+Static fetch remains the default (fast, conditional GETs). JS sites use
+Playwright with a bounded pool and rely on content-hash skipping for
+incremental crawls.

@@ -71,3 +71,23 @@ tests/            unit / integration / snapshots
 ```
 
 See `docs/architecture.md` for the full picture.
+
+## The litmus suite
+
+```bash
+uv run python scripts/litmus.py
+```
+
+Runs the six acceptance criteria against the real stack (fixture target +
+Postgres + Redis): (a) new site via one YAML, zero core changes; (b) scale
+harness; (c) website-change detection + shadow-mode promotion; (d) >=90%
+coverage on extraction/validation; (e) recovery from storage outages and
+503 storms; (f) onboarding material. Distributed-mode scaling:
+
+```bash
+SPIDERFORGE_QUEUE_BACKEND=arq uv run spiderforge run-scheduler &
+SPIDERFORGE_QUEUE_BACKEND=arq uv run spiderforge run-worker &
+SPIDERFORGE_QUEUE_BACKEND=arq uv run spiderforge run-worker &
+```
+
+See `docs/scaling.md` for the 100 → 1M URLs/day runbook.
