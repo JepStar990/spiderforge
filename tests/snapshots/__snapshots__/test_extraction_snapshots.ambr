@@ -1,0 +1,75 @@
+# serializer version: 1
+# name: test_extraction_snapshot[blog_article.html-blog_config]
+  list([
+    dict({
+      'field_sources': dict({
+        'author': "jsonld:graph[?type=='Article'].author | [0]",
+        'body': 'css:article .content',
+        'published_at': "jsonld:graph[?type=='Article'].datePublished | [0]",
+        'title': "jsonld:graph[?type=='Article'].headline | [0]",
+      }),
+      'payload': dict({
+        'author': 'Ada Lovelace',
+        'body': '''
+          
+                  Conditional requests, content hashes, and polite re-crawls.
+                
+        ''',
+        'published_at': '2026-01-15 00:00:00+00:00',
+        'title': 'Incremental Crawling Done Right',
+      }),
+    }),
+  ])
+# ---
+# name: test_extraction_snapshot[broken_page.html-blog_config]
+  list([
+    dict({
+      'field_sources': dict({
+        'author': 'default',
+      }),
+      'payload': dict({
+        'author': '',
+      }),
+    }),
+  ])
+# ---
+# name: test_extraction_snapshot[product_list.html-product_config]
+  list([
+    dict({
+      'field_sources': dict({
+        'id': 'attribute:data-id',
+        'name': 'css:.name',
+        'price': 'css:.price',
+      }),
+      'payload': dict({
+        'id': 'p-1',
+        'name': 'Copper Widget',
+        'price': '1299',
+      }),
+    }),
+    dict({
+      'field_sources': dict({
+        'id': 'attribute:data-id',
+        'name': 'css:.name',
+        'price': 'css:.price',
+      }),
+      'payload': dict({
+        'id': 'p-2',
+        'name': 'Steel Widget',
+        'price': '4950',
+      }),
+    }),
+    dict({
+      'field_sources': dict({
+        'id': 'attribute:data-id',
+        'name': 'css:.name',
+        'price': 'css:.price',
+      }),
+      'payload': dict({
+        'id': 'p-3',
+        'name': 'Titanium Widget',
+        'price': '123456',
+      }),
+    }),
+  ])
+# ---

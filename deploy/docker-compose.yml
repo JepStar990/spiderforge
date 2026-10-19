@@ -55,6 +55,16 @@ services:
     mem_limit: ${PROM_MEM_LIMIT:-256m}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    mem_limit: ${AM_MEM_LIMIT:-64m}
 
   grafana:
     image: grafana/grafana:11.1.0

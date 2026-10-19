@@ -34,7 +34,7 @@ fields:
     is_business_key: true
     strategies:
       - kind: jsonld
-        selector: "@graph[?type=='Article'].headline | [0]"
+        selector: "graph[?type=='Article'].headline | [0]"
         description: JSON-LD Article headline (most stable signal)
       - kind: css
         selector: "article h1"
@@ -46,7 +46,7 @@ fields:
     required: true
     strategies:
       - kind: jsonld
-        selector: "@graph[?type=='Article'].datePublished | [0]"
+        selector: "graph[?type=='Article'].datePublished | [0]"
       - kind: attribute
         selector: "article"
         attribute: "datetime"
@@ -57,7 +57,7 @@ fields:
     default: ""
     strategies:
       - kind: jsonld
-        selector: "@graph[?type=='Article'].author.name | [0]"
+        selector: "graph[?type=='Article'].author.name | [0]"
       - kind: css
         selector: ".byline"
         transforms:

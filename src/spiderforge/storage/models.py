@@ -92,3 +92,20 @@ class SelectorHealthRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
     )
+
+
+class SiteMetaRow(Base):
+    """Per-site metadata: last seen schema fingerprint + config version.
+
+    Drift detection compares the fingerprint; the version tells whether the
+    change was an intentional, protocol-compliant config bump.
+    """
+
+    __tablename__ = "site_meta"
+
+    site_slug: Mapped[str] = mapped_column(String(64), primary_key=True)
+    schema_fingerprint: Mapped[str] = mapped_column(String(128))
+    config_version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )

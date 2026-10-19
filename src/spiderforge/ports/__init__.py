@@ -51,6 +51,15 @@ class StorageRepository(Protocol):
     async def record_duplicate_seen(self, record_hash: str, site_slug: str) -> None: ...
     async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
         """Active states whose next_due_at has passed, for the scheduler."""
+    async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
+        """Has this content hash already been stored for the site?"""
+    async def recent_numeric_stats(
+        self, site_slug: str, field: str
+    ) -> tuple[float, float, int] | None:
+        """24h (mean, stddev, count) baseline for a numeric field."""
+    async def get_site_meta(self, site_slug: str) -> tuple[str | None, int | None]:
+        """(fingerprint, config_version) — both None when unseen."""
+    async def set_site_meta(self, site_slug: str, fingerprint: str, version: int) -> None: ...
 
 
 class RateLimiter(Protocol):

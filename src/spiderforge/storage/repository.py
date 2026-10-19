@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Numeric, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -25,6 +25,7 @@ from spiderforge.storage.models import (
     QuarantineRow,
     RecordRow,
     SelectorHealthRow,
+    SiteMetaRow,
 )
 
 
@@ -124,7 +125,12 @@ class PostgresRepository:
             ).scalar_one_or_none()
             if row is None:
                 row = SelectorHealthRow(
-                    site_slug=site_slug, field=field, strategy_index=strategy_index
+                    site_slug=site_slug,
+                    field=field,
+                    strategy_index=strategy_index,
+                    successes=0,
+                    failures=0,
+                    consecutive_failures=0,
                 )
                 session.add(row)
             if ok:
@@ -176,3 +182,56 @@ class PostgresRepository:
                 )
             ).scalars()
             return [_row_to_state(row) for row in rows]
+
+    async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
+        async with self._sessions() as session:
+            found = await session.scalar(
+                select(RecordRow.id).where(
+                    RecordRow.site_slug == site_slug,
+                    RecordRow.record_hash == record_hash,
+                )
+            )
+            return found is not None
+
+    async def recent_numeric_stats(
+        self, site_slug: str, field: str
+    ) -> tuple[float, float, int] | None:
+        """(mean, stddev, count) of a numeric field over the last 24h."""
+        cutoff = datetime.now(UTC) - timedelta(hours=24)
+        async with self._sessions() as session:
+            row = (
+                await session.execute(
+                    select(
+                        func.avg(func.cast(RecordRow.payload[field].astext, Numeric)),
+                        func.stddev(func.cast(RecordRow.payload[field].astext, Numeric)),
+                        func.count(),
+                    ).where(
+                        RecordRow.site_slug == site_slug,
+                        RecordRow.created_at >= cutoff,
+                        RecordRow.payload.has_key(field),
+                    )
+                )
+            ).one()
+            mean, std, count = row[0], row[1], int(row[2] or 0)
+            if count == 0 or mean is None:
+                return None
+            return (float(mean), float(std or 0.0), count)
+
+    async def get_site_meta(self, site_slug: str) -> tuple[str | None, int | None]:
+        """(fingerprint, config_version) — both None when unseen."""
+        async with self._sessions() as session:
+            row = await session.get(SiteMetaRow, site_slug)
+            if row is None:
+                return (None, None)
+            return (row.schema_fingerprint, row.config_version)
+
+    async def set_site_meta(self, site_slug: str, fingerprint: str, version: int) -> None:
+        async with self._sessions() as session:
+            await session.merge(
+                SiteMetaRow(
+                    site_slug=site_slug,
+                    schema_fingerprint=fingerprint,
+                    config_version=version,
+                )
+            )
+            await session.commit()

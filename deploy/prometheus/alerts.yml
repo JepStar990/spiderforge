@@ -1,7 +1,82 @@
-# Alerting rules for the anti-breakage guarantee: no silent failures.
-# Placeholder rules are filled in during Phase 3 (selector health) and
-# Phase 5 (full observability).
+# Anti-breakage alert rules: no silent failures.
+# Every "bad data is about to reach production" condition fires here BEFORE
+# the quarantine gate ships it. Alertmanager routes: deploy/alertmanager/.
 
 groups:
-  - name: spiderforge
-    rules: []
+  - name: spiderforge-reliability
+    rules:
+      # --- selector health (website changed) --------------------------------
+      - alert: SelectorUnhealthy
+        expr: spiderforge_selector_consecutive_failures >= 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Selector {{ $labels.field }} ({{ $labels.kind }}) on {{ $labels.site }} has 50+ consecutive failures"
+          description: "The selector chain auto-degraded to fallbacks. Fix the site config and bump its version — or promote the shadow config if one is running."
+
+      - alert: SelectorFailureRateHigh
+        expr: rate(spiderforge_selector_failures_total[15m]) * 60 > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High selector failure rate on {{ $labels.site }}/{{ $labels.field }}"
+          description: "{{ $value | printf \"%.0f\" }} selector failures per minute. The site likely changed."
+
+      # --- data quality (bad data) ------------------------------------------
+      - alert: FieldFillRateLow
+        expr: spiderforge_field_fill_rate < 0.9
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Field {{ $labels.field }} on {{ $labels.site }} has a 24h fill rate of {{ $value | printf \"%.2f\" }}"
+          description: "The field is going missing over time — check the quarantine table and selector health."
+
+      - alert: QuarantineRateHigh
+        expr: increase(spiderforge_quarantined_total[30m]) > 10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.site }} quarantined {{ $value | printf \"%.0f\" }} records in 30m"
+          description: "Bad data is being blocked from storage. Investigate the quarantine table immediately — the target may have changed."
+
+      - alert: SchemaDriftDetected
+        expr: increase(spiderforge_schema_drift_total[1h]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Schema drift on {{ $labels.site }}: config fingerprint changed without a version bump"
+          description: "Selectors were edited outside the anti-breakage protocol. Bump the config version or revert."
+
+      # --- availability ------------------------------------------------------
+      - alert: CircuitBreakerOpen
+        expr: spiderforge_circuit_breaker_state == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit breaker open for {{ $labels.domain }}"
+          description: "The target is failing fast; requests are paused. Check target availability."
+
+      - alert: ErrorStateAccumulation
+        expr: increase(spiderforge_url_state_transitions_total{state="error"}[1h]) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} URLs entered error state on {{ $labels.site }} in 1h"
+          description: "Sustained fetch failures — network, target, or configuration problem."
+
+      # --- scale -------------------------------------------------------------
+      - alert: QueueDepthHigh
+        expr: spiderforge_queue_size > 10000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue depth is {{ $value }}"
+          description: "The backlog is growing — raise worker concurrency or re-tune rate limits."

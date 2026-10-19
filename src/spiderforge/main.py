@@ -43,15 +43,18 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     import asyncio
 
     from spiderforge.config import SiteRegistry
+    from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
     from spiderforge.http.client import build_client
     from spiderforge.http.fetcher import StaticFetcher
     from spiderforge.http.ratelimit import build_limiter
     from spiderforge.monitoring.logging import setup_logging
     from spiderforge.monitoring.server import start_metrics_server
     from spiderforge.pipeline import CrawlWorker, Scheduler
+    from spiderforge.pipeline.stages import ExtractValidateStoreStage
     from spiderforge.queue import MemoryQueue
     from spiderforge.storage import PostgresRepository
     from spiderforge.storage.db import build_engine, build_session_factory
+    from spiderforge.validation import ContractValidator, QuarantineGate
 
     settings = Settings()
     setup_logging(settings.log_level)
@@ -65,12 +68,19 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     static_fetcher = StaticFetcher(client)
     queue = MemoryQueue()
 
+    health = SelectorHealthTracker(storage)
+    extractor = ExtractionEngine(health=health)
+    validator = ContractValidator(storage)
+    gate = QuarantineGate(storage)
+    stage = ExtractValidateStoreStage(storage, extractor, validator, gate)
+
     worker = CrawlWorker(
         queue,
         storage,
         limiter,
         registry,
         static_fetcher,
+        content_stage=stage,
         concurrency=settings.worker_concurrency,
     )
     scheduler = Scheduler(

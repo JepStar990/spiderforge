@@ -53,7 +53,9 @@ async def repository(db_url: str):
     repo = PostgresRepository(sessions)
 
     async with sessions() as session:
-        await session.execute(text("TRUNCATE crawl_state, records, quarantine, selector_health"))
+        await session.execute(
+            text("TRUNCATE crawl_state, records, quarantine, selector_health, site_meta")
+        )
         await session.commit()
 
     yield repo

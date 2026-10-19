@@ -1,0 +1,177 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Success Rate (2xx / total)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_http_requests_total{status=~\"2..|304\"}[5m])) / clamp_min(sum(rate(spiderforge_http_requests_total[5m])), 0.0001)",
+          "legendFormat": "success rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"unit": "percentunit", "max": 1, "min": 0},
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Failure Rate by Class",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_fetch_errors_total[5m])) by (type)",
+          "legendFormat": "{{type}}"
+        },
+        {
+          "expr": "sum(rate(spiderforge_http_requests_total{status=~\"5..\"}[5m]))",
+          "legendFormat": "5xx responses"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+    },
+    {
+      "id": 3,
+      "title": "Parse Rate (records stored + quarantined)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_records_stored_total[5m])) by (site)",
+          "legendFormat": "{{site}} stored"
+        },
+        {
+          "expr": "sum(rate(spiderforge_quarantined_total[5m])) by (site)",
+          "legendFormat": "{{site}} quarantined"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+    },
+    {
+      "id": 4,
+      "title": "Average Response Time (s)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_fetch_duration_seconds_sum[5m])) by (site) / clamp_min(sum(rate(spiderforge_fetch_duration_seconds_count[5m])) by (site), 0.0001)",
+          "legendFormat": "{{site}} avg"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(spiderforge_fetch_duration_seconds_bucket[5m])) by (le, site))",
+          "legendFormat": "{{site}} p99"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 5,
+      "title": "Selector Failures",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 8},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_selector_failures_total[5m])) by (site, field, kind)",
+          "legendFormat": "{{site}}/{{field}}/{{kind}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+    },
+    {
+      "id": 6,
+      "title": "Circuit Breaker State (0=closed 1=open 2=half-open)",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 8},
+      "targets": [
+        {
+          "expr": "spiderforge_circuit_breaker_state",
+          "legendFormat": "{{domain}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {"max": 2, "min": 0}, "overrides": []}
+    },
+    {
+      "id": 7,
+      "title": "Incremental Efficiency (304s + hash skips)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 16},
+      "targets": [
+        {
+          "expr": "sum(rate(spiderforge_http_304_total[5m])) by (site)",
+          "legendFormat": "{{site}} 304"
+        },
+        {
+          "expr": "sum(rate(spiderforge_hash_skip_total[5m])) by (site)",
+          "legendFormat": "{{site}} hash-skip"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+    },
+    {
+      "id": 8,
+      "title": "AIMD Concurrency Capacity",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 16},
+      "targets": [
+        {
+          "expr": "spiderforge_aimd_capacity",
+          "legendFormat": "{{domain}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 9,
+      "title": "Field Fill Rates",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 16},
+      "targets": [
+        {
+          "expr": "spiderforge_field_fill_rate",
+          "legendFormat": "{{site}}/{{field}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "max": 1}, "overrides": []}
+    },
+    {
+      "id": 10,
+      "title": "Queue Depth",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 24},
+      "targets": [
+        {
+          "expr": "spiderforge_queue_size",
+          "legendFormat": "jobs waiting"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 11,
+      "title": "URL State Transitions",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 16, "x": 8, "y": 24},
+      "targets": [
+        {
+          "expr": "sum(increase(spiderforge_url_state_transitions_total[1h])) by (state)",
+          "legendFormat": "{{state}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["spiderforge"],
+  "templating": {"list": []},
+  "time": {"from": "now-1h", "to": "now"},
+  "timezone": "browser",
+  "title": "Spiderforge Overview",
+  "uid": "spiderforge-overview",
+  "version": 1
+}

@@ -97,6 +97,18 @@ SELECTOR_FAILURES = Counter(
     ["site", "field", "kind"],
 )
 
+SELECTOR_CONSECUTIVE_FAILURES = Gauge(
+    "spiderforge_selector_consecutive_failures",
+    "Consecutive failures per selector strategy (>=50 = unhealthy)",
+    ["site", "field", "kind"],
+)
+
+FIELD_FILL_RATE = Gauge(
+    "spiderforge_field_fill_rate",
+    "24h fill rate per field (1.0 = fully populated)",
+    ["site", "field"],
+)
+
 MISSING_FIELDS = Counter(
     "spiderforge_missing_fields_total",
     "Missing required fields",

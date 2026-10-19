@@ -37,6 +37,7 @@ class FixtureServer:
         self.app = web.Application()
         self.app.router.add_get("/page/hello", self._hello)
         self.app.router.add_get("/page/mutable", self._mutable)
+        self.app.router.add_get("/page/broken", self._broken)
         self.app.router.add_get("/errors/transient", self._transient)
         self.app.router.add_get("/errors/sustained", self._sustained)
         self.app.router.add_get("/rate-limited", self._rate_limited)
@@ -90,6 +91,18 @@ class FixtureServer:
 
     async def _hello(self, request: web.Request) -> web.Response:
         return self._page(request, "Hello World", "First article body.", "a-1")
+
+    async def _broken(self, request: web.Request) -> web.Response:
+        """A page whose redesign broke every selector in the old config."""
+        from pathlib import Path
+
+        html = (
+            Path(__file__).resolve().parent.parent  # noqa: ASYNC240 - test fixture only
+            / "fixtures"
+            / "html"
+            / "broken_page.html"
+        ).read_bytes()
+        return web.Response(body=html, content_type="text/html")
 
     async def _mutable(self, request: web.Request) -> web.Response:
         self.mutable_counter += 1
