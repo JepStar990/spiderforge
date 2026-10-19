@@ -1,0 +1,100 @@
+# Example site config — the reference for all site configs.
+#
+# Rules of thumb (enforced by docs/site-configs.md, not by code):
+#  - Prefer structured data first: jsonld > microdata > stable attributes
+#    (data-*, itemprop) > css/xpath > regex. Positional selectors like
+#    nth-child are forbidden — they are the first thing to break.
+#  - Keep each site's rate limits polite: low sustained rate, modest burst.
+#  - Bump `version` whenever selectors change: it activates shadow-mode
+#    evaluation of the new config before it is promoted.
+
+slug: example-blog
+name: Example Blog
+version: 1
+schema_version: 1
+
+base_url: https://blog.example.com
+urls:
+  - https://blog.example.com/articles/hello-world
+  - https://blog.example.com/articles/incremental-crawling
+
+crawl_interval_seconds: 86400  # daily
+requires_js: false
+
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://example.com/bot; polite scraper)
+
+items:
+  kind: single
+
+fields:
+  - name: title
+    type: str
+    required: true
+    is_business_key: true
+    strategies:
+      - kind: jsonld
+        selector: "@graph[?type=='Article'].headline | [0]"
+        description: JSON-LD Article headline (most stable signal)
+      - kind: css
+        selector: "article h1"
+        transforms:
+          - name: strip
+
+  - name: published_at
+    type: datetime
+    required: true
+    strategies:
+      - kind: jsonld
+        selector: "@graph[?type=='Article'].datePublished | [0]"
+      - kind: attribute
+        selector: "article"
+        attribute: "datetime"
+
+  - name: author
+    type: str
+    required: false
+    default: ""
+    strategies:
+      - kind: jsonld
+        selector: "@graph[?type=='Article'].author.name | [0]"
+      - kind: css
+        selector: ".byline"
+        transforms:
+          - name: strip
+
+  - name: body
+    type: str
+    required: true
+    strategies:
+      - kind: css
+        selector: "article .content"
+        transforms:
+          - name: strip
+
+rate_limit:
+  bucket:
+    rate: 2.0      # 2 requests/second sustained
+    burst: 4
+  aimd:
+    initial_concurrency: 2
+    max_concurrency: 6
+    window_requests: 20
+    error_ratio_threshold: 0.05
+    latency_p99_ms: 3000.0
+    additive_step: 1
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 20
+    recovery_timeout_s: 60.0
+    half_open_probes: 2
+
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+  retryable_statuses: [429, 500, 502, 503]
+
+validation:
+  max_missing_required_ratio: 0.0   # any missing required field -> quarantine
+  fill_rate_alert_threshold: 0.9

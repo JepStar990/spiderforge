@@ -1,0 +1,112 @@
+# Spiderforge infrastructure stack.
+#
+# Works on small dev boxes (memory limits below) and production hosts
+# (raise limits via env: PG_MEM_LIMIT, REDIS_MEM_LIMIT, ...).
+#
+# ELK (elasticsearch + logstash + kibana) is behind the "elk" profile:
+#   docker compose --profile elk up -d elasticsearch logstash kibana
+# It requires a host with >= 8 GiB RAM; the memory floor below exists for
+# smoke tests only. Do not run ELK on machines under 4 GiB.
+#
+# Usage:
+#   docker compose up -d postgres redis prometheus grafana
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-spiderforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spiderforge}
+      POSTGRES_DB: ${POSTGRES_DB:-spiderforge}
+    ports:
+      - "5432:5432"
+    command: >
+      postgres -c shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+               -c max_connections=${PG_MAX_CONNECTIONS:-50}
+    mem_limit: ${PG_MEM_LIMIT:-256m}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spiderforge}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--maxmemory", "${REDIS_MAXMEMORY:-64mb}", "--maxmemory-policy", "noeviction"]
+    mem_limit: ${REDIS_MEM_LIMIT:-96m}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom_data:/prometheus
+    mem_limit: ${PROM_MEM_LIMIT:-256m}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-spiderforge}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: ${GRAFANA_MEM_LIMIT:-256m}
+    depends_on:
+      - prometheus
+
+  # --- ELK: opt-in profile, requires a larger host ---------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    profiles: ["elk"]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms${ES_HEAP:-256m} -Xmx${ES_HEAP:-256m}
+    ports:
+      - "9200:9200"
+    mem_limit: ${ES_MEM_LIMIT:-1g}
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.14.3
+    profiles: ["elk"]
+    volumes:
+      - ./logstash/pipeline.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    ports:
+      - "5000:5000/tcp"
+      - "5000:5000/udp"
+    depends_on:
+      - elasticsearch
+    mem_limit: ${LS_MEM_LIMIT:-768m}
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.14.3
+    profiles: ["elk"]
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+    mem_limit: ${KB_MEM_LIMIT:-512m}
+
+volumes:
+  pg_data:
+  prom_data:
+  grafana_data:

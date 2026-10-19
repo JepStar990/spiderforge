@@ -1,0 +1,58 @@
+"""YAML -> SiteConfig loading with strict validation and useful errors."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+from spiderforge.contracts.errors import ConfigError, ConfigSchemaVersionError
+from spiderforge.contracts.models import SiteConfig
+
+
+def load_site_config(path: Path) -> SiteConfig:
+    """Load and strictly validate one site config file."""
+    try:
+        raw = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as exc:  # pragma: no cover - yaml error branch
+        raise ConfigError(f"invalid YAML in {path}: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
+
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: top-level structure must be a mapping")
+
+    schema_version = raw.get("schema_version", 1)
+    if schema_version != 1:
+        raise ConfigSchemaVersionError(
+            f"{path}: schema_version {schema_version!r} is not supported by this build"
+        )
+
+    try:
+        config = SiteConfig.model_validate(raw)
+    except Exception as exc:  # pydantic.ValidationError or ValueError
+        raise ConfigError(f"invalid site config {path}: {exc}") from exc
+
+    # Sanity: a site must name at least one target source (explicit URLs or a sitemap).
+    if not config.urls and not config.sitemap_urls:
+        raise ConfigError(f"{path}: no urls/sitemap_urls declared")
+
+    return config
+
+
+def load_all_sites(config_dir: Path) -> dict[str, SiteConfig]:
+    """Load every *.yaml in the config dir, keyed by slug.
+
+    Fails loudly if any file is invalid — one bad config must never be
+    silently skipped (that is exactly how silent failures start).
+    """
+    if not config_dir.is_dir():
+        raise ConfigError(f"config dir does not exist: {config_dir}")
+
+    sites: dict[str, SiteConfig] = {}
+    for path in sorted(config_dir.glob("*.yaml")):
+        config = load_site_config(path)
+        if config.slug in sites:
+            raise ConfigError(f"duplicate site slug {config.slug!r} ({path})")
+        sites[config.slug] = config
+    return sites

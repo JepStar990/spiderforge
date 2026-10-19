@@ -1,0 +1,375 @@
+"""Strict data contracts — the single source of truth for the whole system.
+
+Every model uses ``extra="forbid"``: unknown keys are rejected, so a typo in a
+site config or a field rename in the storage layer fails loudly instead of
+silently dropping data. Scalar coercion is strict: ``"123"`` never becomes
+``123`` — all coercion happens explicitly in the declared ``transform`` stage
+of an extraction strategy.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# Two strictness tiers:
+#  - _STRICT: runtime models, constructed in code — any coercion is a bug.
+#  - _CONFIG: site config models, loaded from YAML — strings must coerce to
+#    enums (YAML has no enums), but unknown keys are still forbidden.
+_STRICT = ConfigDict(extra="forbid", strict=True)
+_CONFIG = ConfigDict(extra="forbid")
+
+
+class StrategyKind(StrEnum):
+    """How a selector strategy resolves a value from the page."""
+
+    JSONLD = "jsonld"  # jmespath expression into <script type="application/ld+json">
+    MICRODATA = "microdata"  # itemprop= attribute
+    ATTRIBUTE = "attribute"  # stable attribute: data-*, itemtype, ...
+    CSS = "css"
+    XPATH = "xpath"
+    REGEX = "regex"  # regex with one capture group over page text
+    PLUGIN = "plugin"  # site-specific parser plugin (exotic sites only)
+
+
+class TransformName(StrEnum):
+    """Declarative post-processing applied after a strategy resolves a value."""
+
+    STRIP = "strip"
+    LOWER = "lower"
+    UPPER = "upper"
+    TO_INT = "to_int"
+    TO_FLOAT = "to_float"
+    TO_BOOL = "to_bool"
+    PRICE_TO_CENTS = "price_to_cents"  # "$1,234.56" -> 123456
+    ISO_DATE = "iso_date"  # normalize common date formats to ISO
+    SPLIT_FIRST = "split_first"  # "a, b" -> "a"
+    REGEX_EXTRACT = "regex_extract"  # apply regex, take first capture group
+
+
+class FieldType(StrEnum):
+    """Target type a field must be coerced to before it counts as extracted."""
+
+    STR = "str"
+    INT = "int"
+    FLOAT = "float"
+    BOOL = "bool"
+    PRICE_CENTS = "price_cents"
+    DATETIME = "datetime"
+    URL = "url"
+
+
+class ItemsKind(StrEnum):
+    """How repeatable items are located on the page."""
+
+    SINGLE = "single"  # one record per page
+    JSONLD = "jsonld"  # jmespath selecting an array inside the JSON-LD block
+    CSS = "css"  # CSS selector delimiting the repeating container
+    XPATH = "xpath"
+
+
+class FetchSource(StrEnum):
+    NETWORK = "network"
+    NOT_MODIFIED = "not_modified"  # HTTP 304, no body transferred
+    CACHED = "cached"  # served from an internal cache
+
+
+class CrawlStateEnum(StrEnum):
+    ACTIVE = "active"
+    DEAD = "dead"  # 404/403 — dropped from rotation, never retried
+    ERROR = "error"  # retries exhausted or unrecoverable problem
+
+
+class ValidationAction(StrEnum):
+    STORE = "store"
+    QUARANTINE = "quarantine"
+
+
+# --------------------------------------------------------------------------- #
+# Site configuration — one YAML file per site, git-versioned
+# --------------------------------------------------------------------------- #
+
+
+class TransformSpec(BaseModel):
+    model_config = _CONFIG
+
+    name: TransformName
+    args: list[str] = Field(default_factory=list)
+
+
+class SelectorStrategy(BaseModel):
+    """One way to resolve a field. Strategies are ordered: first success wins."""
+
+    model_config = _CONFIG
+
+    kind: StrategyKind
+    # jsonld: jmespath; microdata/attribute: attribute name; css/xpath: selector;
+    # regex: pattern with one capture group; plugin: method name on the plugin.
+    selector: str
+    # For css/xpath/attribute: which attribute to read (content, href, src, ...).
+    attribute: str | None = None
+    transforms: list[TransformSpec] = Field(default_factory=list)
+    description: str = ""
+
+
+class FieldSpec(BaseModel):
+    """A single extracted field with its ordered fallback chain of strategies."""
+
+    model_config = _CONFIG
+
+    name: str
+    type: FieldType
+    required: bool = True
+    is_business_key: bool = False  # business keys participate in dedupe
+    default: Any | None = None  # used when a non-required field cannot be extracted
+    strategies: list[SelectorStrategy] = Field(min_length=1)
+    description: str = ""
+
+
+class BucketConfig(BaseModel):
+    """Token bucket: sustained rate and burst allowance, per domain."""
+
+    model_config = _CONFIG
+
+    rate: float = Field(default=1.0, gt=0, description="tokens per second")
+    burst: int = Field(default=1, ge=1)
+
+
+class AimdConfig(BaseModel):
+    """Additive-increase/multiplicative-decrease concurrency limiter.
+
+    After every ``window_requests`` outcomes: if the error ratio exceeds
+    ``error_ratio_threshold`` or the window p99 latency exceeds
+    ``latency_p99_ms``, halve the capacity (never below 1); otherwise add
+    ``additive_step`` (never above ``max_concurrency``).
+    """
+
+    model_config = _CONFIG
+
+    initial_concurrency: int = Field(default=2, ge=1)
+    max_concurrency: int = Field(default=10, ge=1)
+    window_requests: int = Field(default=20, ge=5)
+    error_ratio_threshold: float = Field(default=0.02, ge=0, le=1)
+    latency_p99_ms: float = Field(default=3000, gt=0)
+    additive_step: int = Field(default=1, ge=1)
+
+
+class BreakerConfig(BaseModel):
+    """Per-domain circuit breaker. 429 never breaks the circuit — it signals
+    rate limiting, not target breakage."""
+
+    model_config = _CONFIG
+
+    failure_threshold: float = Field(default=0.5, gt=0, le=1)
+    min_samples: int = Field(default=20, ge=1)
+    recovery_timeout_s: float = Field(default=60, gt=0)
+    half_open_probes: int = Field(default=2, ge=1)
+    breaking_statuses: set[int] = Field(default_factory=lambda: {500, 502, 503})
+
+
+class RateLimitConfig(BaseModel):
+    model_config = _CONFIG
+
+    bucket: BucketConfig = Field(default_factory=BucketConfig)
+    aimd: AimdConfig = Field(default_factory=AimdConfig)
+    circuit_breaker: BreakerConfig = Field(default_factory=BreakerConfig)
+
+
+class RetryConfig(BaseModel):
+    """Retry ONLY these outcomes — 404/403/other 4xx and validation failures
+    are never retried."""
+
+    model_config = _CONFIG
+
+    max_retries: int = Field(default=3, ge=0)
+    base_delay_s: float = Field(default=1.0, gt=0)
+    max_delay_s: float = Field(default=60.0, gt=0)
+    retryable_statuses: set[int] = Field(default_factory=lambda: {429, 500, 502, 503})
+
+
+class ItemsConfig(BaseModel):
+    model_config = _CONFIG
+
+    kind: ItemsKind = ItemsKind.SINGLE
+    selector: str | None = None  # required unless kind == SINGLE
+
+
+class ValidationConfig(BaseModel):
+    """Thresholds that decide store vs quarantine and alert firing."""
+
+    model_config = _CONFIG
+
+    # Any batch whose ratio of required-missing records exceeds this is quarantined.
+    max_missing_required_ratio: float = Field(default=0.0, ge=0, le=1)
+    # Alert when a field's fill rate (over the sliding window) drops below this.
+    fill_rate_alert_threshold: float = Field(default=0.9, ge=0, le=1)
+
+
+class SiteConfig(BaseModel):
+    """The complete declaration of one site. Everything is configuration —
+    no extraction logic lives in core code."""
+
+    model_config = _CONFIG
+
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    name: str
+    version: int = Field(default=1, ge=1)
+    schema_version: Literal[1] = 1
+    base_url: str
+    allowed_domains: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)  # explicit target URLs
+    sitemap_urls: list[str] = Field(default_factory=list)
+    crawl_interval_seconds: int = Field(default=86400, gt=0)
+
+    requires_js: bool = False
+    browser_budget: int = Field(default=1, ge=1)
+    browser_timeout_s: float = Field(default=30, gt=0)
+
+    request_timeout_s: float = Field(default=30, gt=0)
+    user_agent: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+
+    items: ItemsConfig = Field(default_factory=ItemsConfig)
+    fields: list[FieldSpec] = Field(min_length=1)
+    parser_plugin: str | None = None  # exotic sites only — keep core untouched
+
+    rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
+    retry: RetryConfig = Field(default_factory=RetryConfig)
+    validation: ValidationConfig = Field(default_factory=ValidationConfig)
+
+    def effective_domains(self) -> list[str]:
+        """Allowed domains, defaulting to the base_url's host."""
+        if self.allowed_domains:
+            return self.allowed_domains
+        return [self.base_url.split("://", 1)[-1].split("/", 1)[0]]
+
+
+# --------------------------------------------------------------------------- #
+# Runtime contracts exchanged between components
+# --------------------------------------------------------------------------- #
+
+
+class FetchRequest(BaseModel):
+    """Everything the transport needs to perform one fetch."""
+
+    model_config = _STRICT
+
+    url: str
+    site_slug: str
+    etag: str | None = None  # for conditional requests
+    last_modified: str | None = None
+    timeout_s: float = 30
+    requires_js: bool = False
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
+class FetchResult(BaseModel):
+    model_config = _STRICT
+
+    url: str
+    status_code: int | None = None  # None on network-level errors
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: bytes | None = None
+    content_hash: str | None = None  # sha256 of body
+    etag: str | None = None
+    last_modified: str | None = None
+    fetched_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    fetch_ms: float = 0.0
+    source: FetchSource = FetchSource.NETWORK
+    error: str | None = None
+
+
+class CrawlJob(BaseModel):
+    """One unit of queue work. Plain data — JSON-serializable for arq."""
+
+    model_config = _STRICT
+
+    site_slug: str
+    url: str
+    kind: Literal["discover", "refresh"] = "refresh"
+    enqueued_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class CrawlState(BaseModel):
+    """Persisted per-URL incremental-crawl state."""
+
+    model_config = _STRICT
+
+    url: str
+    site_slug: str
+    state: CrawlStateEnum = CrawlStateEnum.ACTIVE
+    etag: str | None = None
+    last_modified: str | None = None
+    content_hash: str | None = None
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    last_error: str | None = None
+    error_count: int = 0
+    next_due_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class RawExtraction(BaseModel):
+    """One unvalidated record straight out of the extractor."""
+
+    model_config = _STRICT
+
+    payload: dict[str, Any]
+    # field name -> "kind:selector" provenance for the audit trail
+    field_sources: dict[str, str] = Field(default_factory=dict)
+
+
+class ExtractionResult(BaseModel):
+    model_config = _STRICT
+
+    items: list[RawExtraction] = Field(default_factory=list)
+    # Runtime selector health deltas: (field, strategy_index) -> outcome
+    health_events: list[tuple[str, int, bool]] = Field(default_factory=list)
+
+
+class ScrapedRecord(BaseModel):
+    """A fully validated record — the only thing allowed into storage."""
+
+    model_config = _STRICT
+
+    site_slug: str
+    url: str
+    fetched_at: datetime
+    payload: dict[str, Any]
+    field_sources: dict[str, str] = Field(default_factory=dict)
+    record_hash: str  # sha256 of canonical payload — content dedupe
+    business_key: str | None = None
+
+
+class FieldIssue(BaseModel):
+    model_config = _STRICT
+
+    field: str
+    error: str
+    strategy_used: str | None = None
+
+
+class Anomaly(BaseModel):
+    model_config = _STRICT
+
+    field: str
+    description: str
+    observed: float
+    expected_mean: float
+    z_score: float
+
+
+class ValidationReport(BaseModel):
+    """The gatekeeper's verdict on one batch of records."""
+
+    model_config = _STRICT
+
+    ok: bool
+    action: ValidationAction
+    issues: list[FieldIssue] = Field(default_factory=list)
+    missing_fields: dict[str, int] = Field(default_factory=dict)  # field -> count
+    is_duplicate: bool = False
+    anomalies: list[Anomaly] = Field(default_factory=list)
+    schema_fingerprint: str = ""
+    drift_detected: bool = False

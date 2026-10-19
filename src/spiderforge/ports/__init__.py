@@ -1,0 +1,108 @@
+"""Component ports — Protocols that define the seams between layers.
+
+Every cross-layer dependency goes through a Protocol, never a concrete class.
+That is what makes the transport seam reversible (a proxy implementation could
+be added as a new ``Fetcher`` without touching anything else) and makes the
+queue and storage backends swappable (memory vs arq, postgres vs anything).
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from spiderforge.contracts.models import (
+    CrawlJob,
+    CrawlState,
+    FetchRequest,
+    FetchResult,
+    ScrapedRecord,
+    SiteConfig,
+    ValidationReport,
+)
+
+
+class QueueBackend(Protocol):
+    """Job queue. In-process implementation is the default; arq is the
+    distributed implementation."""
+
+    async def put(self, job: CrawlJob) -> None: ...
+    async def get(self) -> CrawlJob | None: ...
+    async def ack(self, job: CrawlJob) -> None: ...
+    async def nack(self, job: CrawlJob, delay_s: float) -> None: ...
+    async def size(self) -> int: ...
+
+
+class StorageRepository(Protocol):
+    """All persistence. One transaction per atomic unit of work."""
+
+    async def get_state(self, url: str) -> CrawlState | None: ...
+    async def upsert_state(self, state: CrawlState) -> None: ...
+    async def save_records(self, records: list[ScrapedRecord], state: CrawlState) -> None:
+        """Records + updated crawl state in one transaction."""
+    async def quarantine(
+        self, records: list[ScrapedRecord], report: ValidationReport
+    ) -> None: ...
+    async def record_selector_health(
+        self, site_slug: str, field: str, strategy_index: int, ok: bool
+    ) -> None: ...
+    async def recent_field_stats(self, site_slug: str, field: str) -> tuple[int, int]:
+        """(non_missing, total) over the recent window for fill-rate tracking."""
+    async def record_duplicate_seen(self, record_hash: str, site_slug: str) -> None: ...
+
+
+class RateLimiter(Protocol):
+    """Per-domain admission control: token bucket + AIMD + circuit breaker."""
+
+    async def acquire(self, domain: str) -> None: ...
+    async def release(
+        self,
+        domain: str,
+        ok: bool,
+        status_code: int | None,
+        latency_ms: float,
+    ) -> None: ...
+    def capacity(self, domain: str) -> int: ...
+
+
+class Fetcher(Protocol):
+    """Fetch a single URL. StaticFetcher (httpx) and PlaywrightFetcher
+    implement this; a proxy implementation could join later without changes."""
+
+    async def fetch(self, request: FetchRequest) -> FetchResult: ...
+
+
+class ExtractorEngine(Protocol):
+    """HTML -> raw records via the config-declared strategy chain."""
+
+    async def extract(self, html: bytes, config: SiteConfig) -> list[dict[str, object]]:
+        """Returns validated-shape dicts; health events reported internally."""
+
+
+class Validator(Protocol):
+    """Enforce the data contract on a batch; produce the gate verdict."""
+
+    async def validate(
+        self,
+        records: list[ScrapedRecord],
+        config: SiteConfig,
+        fetched_url: str,
+    ) -> ValidationReport:
+        """Validate a batch from one URL fetch."""
+
+
+# --------------------------------------------------------------------------- #
+
+
+class Ports(Protocol):
+    """Bundle of all infrastructure ports handed to the pipeline."""
+
+    @property
+    def queue(self) -> QueueBackend: ...
+    @property
+    def storage(self) -> StorageRepository: ...
+    @property
+    def rate_limiter(self) -> RateLimiter: ...
+    @property
+    def static_fetcher(self) -> Fetcher: ...
+    @property
+    def browser_fetcher(self) -> Fetcher: ...

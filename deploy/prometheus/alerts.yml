@@ -1,0 +1,7 @@
+# Alerting rules for the anti-breakage guarantee: no silent failures.
+# Placeholder rules are filled in during Phase 3 (selector health) and
+# Phase 5 (full observability).
+
+groups:
+  - name: spiderforge
+    rules: []
