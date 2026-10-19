@@ -8,6 +8,7 @@ silently.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
@@ -38,11 +39,74 @@ def cmd_validate_config(args: argparse.Namespace) -> None:
 
 
 def cmd_run_worker(args: argparse.Namespace) -> None:
-    _fail("run-worker: not implemented yet (arrives in Phase 2)")
+    del args
+    import asyncio
+
+    from spiderforge.config import SiteRegistry
+    from spiderforge.http.client import build_client
+    from spiderforge.http.fetcher import StaticFetcher
+    from spiderforge.http.ratelimit import build_limiter
+    from spiderforge.monitoring.logging import setup_logging
+    from spiderforge.monitoring.server import start_metrics_server
+    from spiderforge.pipeline import CrawlWorker, Scheduler
+    from spiderforge.queue import MemoryQueue
+    from spiderforge.storage import PostgresRepository
+    from spiderforge.storage.db import build_engine, build_session_factory
+
+    settings = Settings()
+    setup_logging(settings.log_level)
+
+    registry = SiteRegistry(settings.resolved_config_dir)
+    engine = build_engine(settings.database_url)
+    sessions = build_session_factory(engine)
+    storage = PostgresRepository(sessions)
+    limiter = build_limiter(registry.all())
+    client = build_client(timeout_s=30.0)
+    static_fetcher = StaticFetcher(client)
+    queue = MemoryQueue()
+
+    worker = CrawlWorker(
+        queue,
+        storage,
+        limiter,
+        registry,
+        static_fetcher,
+        concurrency=settings.worker_concurrency,
+    )
+    scheduler = Scheduler(
+        registry, queue, storage, interval_s=settings.scheduler_interval_s
+    )
+
+    async def main_async() -> None:
+        metrics_runner = await start_metrics_server(settings.metrics_port)
+        print(
+            f"spiderforge worker: metrics on :{settings.metrics_port}, "
+            f"concurrency={settings.worker_concurrency}"
+        )
+        try:
+            await asyncio.gather(worker.run(), scheduler.run())
+        finally:
+            await metrics_runner.cleanup()
+            await client.aclose()
+            await engine.dispose()
+
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(main_async())
 
 
 def cmd_migrate(args: argparse.Namespace) -> None:
-    _fail("migrate: not implemented yet (arrives in Phase 2)")
+    del args
+    from pathlib import Path
+
+    from alembic import command as alembic_command
+    from alembic.config import Config as AlembicConfig
+
+    settings = Settings()
+    ini_path = Path(__file__).resolve().parent.parent.parent / "alembic.ini"
+    cfg = AlembicConfig(str(ini_path))
+    cfg.set_main_option("sqlalchemy.url", settings.database_url)
+    alembic_command.upgrade(cfg, "head")
+    print("migrations applied")
 
 
 def cmd_shadow_run(args: argparse.Namespace) -> None:

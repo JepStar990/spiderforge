@@ -1,0 +1,94 @@
+"""ORM models — persisted state, records, quarantine, selector health.
+
+Persistence is a mirror of the contracts: every runtime contract has exactly
+one table, and mapping happens explicitly in the repository (never implicitly
+in ORM magic).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class CrawlStateRow(Base):
+    """Incremental-crawl state per URL: validators, hash, schedule."""
+
+    __tablename__ = "crawl_state"
+
+    url: Mapped[str] = mapped_column(String(2048), primary_key=True)
+    site_slug: Mapped[str] = mapped_column(String(64), index=True)
+    state: Mapped[str] = mapped_column(String(16), default="active")
+    etag: Mapped[str | None] = mapped_column(String(256))
+    last_modified: Mapped[str | None] = mapped_column(String(128))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )
+    last_error: Mapped[str | None] = mapped_column(String(1024))
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_due_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), index=True
+    )
+
+
+class RecordRow(Base):
+    """A validated, stored record. record_hash is unique — content dedupe."""
+
+    __tablename__ = "records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    site_slug: Mapped[str] = mapped_column(String(64), index=True)
+    url: Mapped[str] = mapped_column(String(2048), index=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    field_sources: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    record_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    business_key: Mapped[str | None] = mapped_column(String(256), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class QuarantineRow(Base):
+    """Records that failed validation — stored for audit, never shipped."""
+
+    __tablename__ = "quarantine"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    site_slug: Mapped[str] = mapped_column(String(64), index=True)
+    url: Mapped[str] = mapped_column(String(2048), index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    issues: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SelectorHealthRow(Base):
+    """Per-selector-strategy health counters (anti-breakage)."""
+
+    __tablename__ = "selector_health"
+    __table_args__ = (
+        UniqueConstraint("site_slug", "field", "strategy_index", name="uq_selector"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    site_slug: Mapped[str] = mapped_column(String(64))
+    field: Mapped[str] = mapped_column(String(128))
+    strategy_index: Mapped[int] = mapped_column(Integer)
+    successes: Mapped[int] = mapped_column(Integer, default=0)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )

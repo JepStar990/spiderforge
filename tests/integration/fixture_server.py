@@ -1,0 +1,132 @@
+"""Deterministic HTTP fixture server for integration tests.
+
+Routes simulate every real-world outcome the pipeline must handle:
+conditional requests (etag/304), content changes, transient 5xx, sustained
+5xx, 429 with Retry-After, 404s, and slow responses. All state is mutable so
+tests can flip server behaviour mid-test (e.g. "the site recovered").
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import time
+from collections.abc import Callable
+
+from aiohttp import web
+
+HTML = """<!DOCTYPE html>
+<html><head><title>{title}</title>
+<script type="application/ld+json">
+{{"@context": "https://schema.org", "@graph": [
+  {{"@type": "Article", "headline": "{title}", "datePublished": "2026-01-15",
+   "author": {{"@type": "Person", "name": "Ada Lovelace"}}}}
+]}}
+</script></head>
+<body><article data-id="{article_id}">
+  <h1>{title}</h1>
+  <span class="byline">Ada Lovelace</span>
+  <time datetime="2026-01-15">Jan 15, 2026</time>
+  <div class="content">{body}</div>
+</article></body></html>
+"""
+
+
+class FixtureServer:
+    def __init__(self) -> None:
+        self.app = web.Application()
+        self.app.router.add_get("/page/hello", self._hello)
+        self.app.router.add_get("/page/mutable", self._mutable)
+        self.app.router.add_get("/errors/transient", self._transient)
+        self.app.router.add_get("/errors/sustained", self._sustained)
+        self.app.router.add_get("/rate-limited", self._rate_limited)
+        self.app.router.add_get("/missing", self._missing)
+        self.app.router.add_get("/slow", self._slow)
+
+        self._port: int | None = None
+        self._runner: web.AppRunner | None = None
+
+        # Mutable per-test state
+        self.mutable_counter = 0
+        self.transient_failures_left = 0
+        self.sustained_healthy = False
+
+    # ------------------------------------------------------------ lifecycle
+
+    @property
+    def base_url(self) -> str:
+        assert self._port is not None, "server not started"
+        return f"http://127.0.0.1:{self._port}"
+
+    async def start(self) -> None:
+        self._runner = web.AppRunner(self.app, access_log=None)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        assert self._runner.addresses is not None
+        self._port = self._runner.addresses[0][1]
+
+    async def stop(self) -> None:
+        if self._runner is not None:
+            await self._runner.cleanup()
+
+    def reset(self) -> None:
+        self.mutable_counter = 0
+        self.transient_failures_left = 0
+        self.sustained_healthy = False
+
+    # ------------------------------------------------------------ routes
+
+    def _page(self, request: web.Request, title: str, body: str, article_id: str) -> web.Response:
+        content = HTML.format(title=title, body=body, article_id=article_id)
+        etag = f'"{hashlib.sha256(content.encode()).hexdigest()}"'
+        if request.headers.get("If-None-Match") == etag:
+            return web.Response(status=304, headers={"ETag": etag})
+        return web.Response(
+            text=content,
+            content_type="text/html",
+            headers={"ETag": etag, "Last-Modified": "Wed, 15 Jan 2026 10:00:00 GMT"},
+        )
+
+    async def _hello(self, request: web.Request) -> web.Response:
+        return self._page(request, "Hello World", "First article body.", "a-1")
+
+    async def _mutable(self, request: web.Request) -> web.Response:
+        self.mutable_counter += 1
+        return self._page(
+            request, f"Mutable #{self.mutable_counter}", "Changing body.", "a-2"
+        )
+
+    async def _transient(self, request: web.Request) -> web.Response:
+        if self.transient_failures_left > 0:
+            self.transient_failures_left -= 1
+            return web.Response(status=500, text="boom")
+        return self._page(request, "Recovered", "All good now.", "a-3")
+
+    async def _sustained(self, request: web.Request) -> web.Response:
+        if self.sustained_healthy:
+            return self._page(request, "Healthy again", "Fixed.", "a-4")
+        return web.Response(status=503, text="down for maintenance")
+
+    async def _rate_limited(self, request: web.Request) -> web.Response:
+        return web.Response(
+            status=429, text="slow down", headers={"Retry-After": "2"}
+        )
+
+    async def _missing(self, request: web.Request) -> web.Response:
+        return web.Response(status=404, text="not found")
+
+    async def _slow(self, request: web.Request) -> web.Response:
+        await asyncio.sleep(2.0)
+        return web.Response(text="finally")
+
+    # ------------------------------------------------------------ probes
+
+    async def wait_until(self, predicate: Callable[[], bool], deadline_s: float = 5.0) -> None:
+        """Poll until predicate() is truthy (integration helper)."""
+        deadline = time.monotonic() + deadline_s
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("condition not met within timeout")

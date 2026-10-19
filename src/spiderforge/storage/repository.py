@@ -1,0 +1,178 @@
+"""PostgreSQL repository — the concrete StorageRepository.
+
+Atomicity rules:
+- ``save_records`` writes records + updated crawl state in ONE transaction.
+- Dedupe is enforced by the unique record_hash index (on_conflict_do_nothing).
+- Quarantine writes are their own transaction; bad data is auditable, never lost.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from spiderforge.contracts.models import (
+    CrawlState,
+    CrawlStateEnum,
+    ScrapedRecord,
+    ValidationReport,
+)
+from spiderforge.storage.models import (
+    CrawlStateRow,
+    QuarantineRow,
+    RecordRow,
+    SelectorHealthRow,
+)
+
+
+def _state_to_row(state: CrawlState) -> CrawlStateRow:
+    return CrawlStateRow(
+        url=state.url,
+        site_slug=state.site_slug,
+        state=state.state.value,
+        etag=state.etag,
+        last_modified=state.last_modified,
+        content_hash=state.content_hash,
+        updated_at=state.updated_at,
+        last_error=state.last_error,
+        error_count=state.error_count,
+        next_due_at=state.next_due_at,
+    )
+
+
+def _row_to_state(row: CrawlStateRow) -> CrawlState:
+    return CrawlState(
+        url=row.url,
+        site_slug=row.site_slug,
+        state=CrawlStateEnum(row.state),
+        etag=row.etag,
+        last_modified=row.last_modified,
+        content_hash=row.content_hash,
+        updated_at=row.updated_at,
+        last_error=row.last_error,
+        error_count=row.error_count,
+        next_due_at=row.next_due_at,
+    )
+
+
+class PostgresRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = session_factory
+
+    async def get_state(self, url: str) -> CrawlState | None:
+        async with self._sessions() as session:
+            row = await session.get(CrawlStateRow, url)
+            return _row_to_state(row) if row else None
+
+    async def upsert_state(self, state: CrawlState) -> None:
+        async with self._sessions() as session:
+            await session.merge(_state_to_row(state))
+            await session.commit()
+
+    async def save_records(self, records: list[ScrapedRecord], state: CrawlState) -> None:
+        async with self._sessions() as session:
+            stmt = pg_insert(RecordRow).values(
+                [
+                    {
+                        "site_slug": r.site_slug,
+                        "url": r.url,
+                        "fetched_at": r.fetched_at,
+                        "payload": r.payload,
+                        "field_sources": r.field_sources,
+                        "record_hash": r.record_hash,
+                        "business_key": r.business_key,
+                    }
+                    for r in records
+                ]
+            )
+            await session.execute(
+                stmt.on_conflict_do_nothing(index_elements=["record_hash"])
+            )
+            await session.merge(_state_to_row(state))
+            await session.commit()
+
+    async def quarantine(
+        self, records: list[ScrapedRecord], report: ValidationReport
+    ) -> None:
+        async with self._sessions() as session:
+            for record in records:
+                session.add(
+                    QuarantineRow(
+                        site_slug=record.site_slug,
+                        url=record.url,
+                        payload=record.payload,
+                        issues=report.model_dump(mode="json"),
+                    )
+                )
+            await session.commit()
+
+    async def record_selector_health(
+        self, site_slug: str, field: str, strategy_index: int, ok: bool
+    ) -> None:
+        async with self._sessions() as session:
+            row = (
+                await session.execute(
+                    select(SelectorHealthRow).where(
+                        SelectorHealthRow.site_slug == site_slug,
+                        SelectorHealthRow.field == field,
+                        SelectorHealthRow.strategy_index == strategy_index,
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                row = SelectorHealthRow(
+                    site_slug=site_slug, field=field, strategy_index=strategy_index
+                )
+                session.add(row)
+            if ok:
+                row.successes += 1
+                row.consecutive_failures = 0
+                row.last_success_at = datetime.now(UTC)
+            else:
+                row.failures += 1
+                row.consecutive_failures += 1
+            await session.commit()
+
+    async def recent_field_stats(self, site_slug: str, field: str) -> tuple[int, int]:
+        """(non_missing, total) over the last 24h — for fill-rate tracking."""
+        cutoff = datetime.now(UTC) - timedelta(hours=24)
+        async with self._sessions() as session:
+            total = await session.scalar(
+                select(func.count())
+                .select_from(RecordRow)
+                .where(RecordRow.site_slug == site_slug, RecordRow.created_at >= cutoff)
+            )
+            non_missing = await session.scalar(
+                select(func.count())
+                .select_from(RecordRow)
+                .where(
+                    RecordRow.site_slug == site_slug,
+                    RecordRow.created_at >= cutoff,
+                    RecordRow.payload.has_key(field),
+                )
+            )
+            return (int(non_missing or 0), int(total or 0))
+
+    async def record_duplicate_seen(self, record_hash: str, site_slug: str) -> None:
+        # Dedupe is enforced by the unique record_hash index at write time;
+        # explicit duplicates are counted via the quarantine/duplicate path.
+        return None
+
+    async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
+        async with self._sessions() as session:
+            rows = (
+                await session.execute(
+                    select(CrawlStateRow)
+                    .where(
+                        CrawlStateRow.site_slug == site_slug,
+                        CrawlStateRow.state == "active",
+                        CrawlStateRow.next_due_at <= now,
+                    )
+                    .order_by(CrawlStateRow.next_due_at)
+                    .limit(limit)
+                )
+            ).scalars()
+            return [_row_to_state(row) for row in rows]

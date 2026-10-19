@@ -8,6 +8,7 @@ queue and storage backends swappable (memory vs arq, postgres vs anything).
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 from spiderforge.contracts.models import (
@@ -48,6 +49,8 @@ class StorageRepository(Protocol):
     async def recent_field_stats(self, site_slug: str, field: str) -> tuple[int, int]:
         """(non_missing, total) over the recent window for fill-rate tracking."""
     async def record_duplicate_seen(self, record_hash: str, site_slug: str) -> None: ...
+    async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
+        """Active states whose next_due_at has passed, for the scheduler."""
 
 
 class RateLimiter(Protocol):
