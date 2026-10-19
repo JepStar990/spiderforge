@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -241,10 +242,11 @@ class SiteConfig(BaseModel):
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
 
     def effective_domains(self) -> list[str]:
-        """Allowed domains, defaulting to the base_url's host."""
+        """Allowed domains, defaulting to the base_url's hostname (no port —
+        rate limits are per host; the worker keys by bare hostname too)."""
         if self.allowed_domains:
             return self.allowed_domains
-        return [self.base_url.split("://", 1)[-1].split("/", 1)[0]]
+        return [urlparse(self.base_url).hostname or ""]
 
 
 # --------------------------------------------------------------------------- #

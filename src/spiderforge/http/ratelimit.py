@@ -23,12 +23,35 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Protocol
+
+from redis.asyncio import Redis
 
 from spiderforge.contracts.errors import CircuitOpenError, RateLimitError
-from spiderforge.contracts.models import AimdConfig, BreakerConfig, RateLimitConfig, SiteConfig
+from spiderforge.contracts.models import (
+    AimdConfig,
+    BreakerConfig,
+    BucketConfig,
+    RateLimitConfig,
+    SiteConfig,
+)
+from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 
+log = slog.get_logger("ratelimit")
+
 Clock = Callable[[], float]
+
+
+def log_local_fallback(key: str) -> None:
+    log.error("redis_bucket_fallback", bucket=key)
+
+
+class BucketBackend(Protocol):
+    """A token bucket the limiter can await. Local (per-process) by default;
+    Redis-coordinated (shared across workers) in distributed mode."""
+
+    async def wait(self) -> float: ...
 
 
 class TokenBucket:
@@ -56,6 +79,65 @@ class TokenBucket:
             self._tokens -= 1.0
             return 0.0
         return (1.0 - self._tokens) / self.rate
+
+
+class LocalBucket:
+    """Per-process token bucket (the default single-worker mode)."""
+
+    def __init__(self, cfg: BucketConfig) -> None:
+        self._bucket = TokenBucket(cfg.rate, cfg.burst)
+
+    async def wait(self) -> float:
+        return self._bucket.wait_for_token()
+
+
+# One atomic take: read -> refill -> decrement -> return wait time. Every
+# worker consumes the SAME bucket, so the domain sees one global rate.
+_LUA_TAKE = """
+local key = KEYS[1]
+local rate = tonumber(ARGV[1])
+local burst = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local tokens = tonumber(redis.call('get', key)) or burst
+local last = tonumber(redis.call('get', key .. ':t')) or now
+tokens = math.min(burst, tokens + (now - last) * rate)
+redis.call('set', key .. ':t', now)
+if tokens >= 1 then
+  redis.call('set', key, tokens - 1)
+  return 0
+end
+redis.call('set', key, tokens)
+-- Redis truncates Lua number results to integers: return a STRING.
+return tostring((1 - tokens) / rate)
+"""
+
+
+class RedisBucket:
+    """Shared token bucket coordinated through Redis (distributed mode).
+
+    Falls back to a local bucket when Redis is unreachable — workers keep
+    crawling politely instead of stalling (an alert fires via logs/metrics).
+    """
+
+    def __init__(self, redis: Redis[bytes], domain: str, cfg: BucketConfig) -> None:
+        self._redis = redis
+        self._key = f"rl:{domain}"
+        self._rate = cfg.rate
+        self._burst = cfg.burst
+        self._fallback = TokenBucket(cfg.rate, cfg.burst)
+        self._warned = False
+
+    async def wait(self) -> float:
+        try:
+            wait = await self._redis.eval(  # type: ignore[no-untyped-call]
+                _LUA_TAKE, 1, self._key, self._rate, self._burst, time.time()
+            )
+            return float(wait)
+        except Exception:
+            if not self._warned:
+                self._warned = True
+                log_local_fallback(self._key)
+            return self._fallback.wait_for_token()
 
 
 class AimdLimiter:
@@ -168,19 +250,38 @@ class CircuitBreaker:
         self._outcomes.clear()
 
 
-class DomainLimiter:
-    """Composes bucket + AIMD + breaker per domain behind ports.RateLimiter."""
+BucketFactory = Callable[[str, BucketConfig], BucketBackend]
 
-    def __init__(self, configs: dict[str, RateLimitConfig]) -> None:
+
+def _local_bucket_factory(domain: str, cfg: BucketConfig) -> BucketBackend:
+    del domain
+    return LocalBucket(cfg)
+
+
+class DomainLimiter:
+    """Composes bucket + AIMD + breaker per domain behind ports.RateLimiter.
+
+    ``bucket_factory`` decides the bucket scope: local per-process (default)
+    or Redis-coordinated (distributed mode). AIMD and the circuit breaker
+    stay per-process — each worker adapts its own concurrency, while the
+    shared bucket enforces the global polite rate.
+    """
+
+    def __init__(
+        self,
+        configs: dict[str, RateLimitConfig],
+        bucket_factory: BucketFactory | None = None,
+    ) -> None:
         self._configs = configs
-        self._buckets: dict[str, TokenBucket] = {}
+        self._bucket_factory = bucket_factory or _local_bucket_factory
+        self._buckets: dict[str, BucketBackend] = {}
         self._aimds: dict[str, AimdLimiter] = {}
         self._breakers: dict[str, CircuitBreaker] = {}
 
-    def _parts(self, domain: str) -> tuple[TokenBucket, AimdLimiter, CircuitBreaker]:
+    def _parts(self, domain: str) -> tuple[BucketBackend, AimdLimiter, CircuitBreaker]:
         cfg = self._configs.get(domain) or RateLimitConfig()
         if domain not in self._buckets:
-            self._buckets[domain] = TokenBucket(cfg.bucket.rate, cfg.bucket.burst)
+            self._buckets[domain] = self._bucket_factory(domain, cfg.bucket)
             self._aimds[domain] = AimdLimiter(cfg.aimd)
             self._breakers[domain] = CircuitBreaker(cfg.circuit_breaker)
         return self._buckets[domain], self._aimds[domain], self._breakers[domain]
@@ -189,7 +290,7 @@ class DomainLimiter:
         bucket, aimd, breaker = self._parts(domain)
         if not breaker.allow():
             raise CircuitOpenError(f"https://{domain}/", "circuit breaker open")
-        wait = bucket.wait_for_token()
+        wait = await bucket.wait()
         if wait > 0:
             metrics.TOKEN_BUCKET_WAIT.labels(domain=domain).observe(wait)
             await asyncio.sleep(wait)
@@ -223,11 +324,14 @@ class DomainLimiter:
         )
 
 
-def build_limiter(sites: dict[str, SiteConfig]) -> DomainLimiter:
+def build_limiter(
+    sites: dict[str, SiteConfig], redis: Redis[bytes] | None = None
+) -> DomainLimiter:
     """Build the global limiter from site configs, keyed by domain.
 
     Sites declare rate limits; domains are the actual limit scope. A domain
-    served by multiple site configs uses the most conservative config.
+    served by multiple site configs uses the most conservative config. With
+    a Redis client, buckets become shared across workers (distributed mode).
     """
     configs: dict[str, RateLimitConfig] = {}
     for site in sites.values():
@@ -235,4 +339,10 @@ def build_limiter(sites: dict[str, SiteConfig]) -> DomainLimiter:
             existing = configs.get(domain)
             if existing is None or site.rate_limit.bucket.rate < existing.bucket.rate:
                 configs[domain] = site.rate_limit
-    return DomainLimiter(configs)
+
+    if redis is None:
+        return DomainLimiter(configs)
+    return DomainLimiter(
+        configs,
+        bucket_factory=lambda domain, cfg: RedisBucket(redis, domain, cfg),
+    )

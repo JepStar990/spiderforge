@@ -10,15 +10,44 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import httpx
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from spiderforge.config import Settings, load_all_sites, load_site_config
 from spiderforge.contracts.errors import ConfigError, SpiderforgeError
+
+if TYPE_CHECKING:
+    from spiderforge.browser.pool import BrowserPool
+    from spiderforge.config.registry import SiteRegistry
+    from spiderforge.pipeline.worker import CrawlWorker
+    from spiderforge.queue.arq_backend import ArqQueue
+    from spiderforge.queue.memory import MemoryQueue
+    from spiderforge.storage.repository import PostgresRepository
 
 
 def _fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+@dataclass
+class Stack:
+    """The fully wired component graph, shared by the CLI entrypoints."""
+
+    settings: Settings
+    registry: SiteRegistry
+    engine: AsyncEngine
+    storage: PostgresRepository
+    queue: MemoryQueue | ArqQueue
+    redis: Redis[bytes] | None
+    client: httpx.AsyncClient
+    worker: CrawlWorker
+    browser_pool: BrowserPool
 
 
 def cmd_validate_config(args: argparse.Namespace) -> None:
@@ -38,10 +67,8 @@ def cmd_validate_config(args: argparse.Namespace) -> None:
               f"{len(config.urls)} urls  js={config.requires_js}")
 
 
-def cmd_run_worker(args: argparse.Namespace) -> None:
-    del args
-    import asyncio
-
+def build_stack(settings: Settings) -> Stack:
+    """Wire all components. Returns every part the entrypoints need."""
     from spiderforge.browser.fetcher import PlaywrightFetcher
     from spiderforge.browser.pool import BrowserPool
     from spiderforge.config import SiteRegistry
@@ -50,26 +77,30 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     from spiderforge.http.client import build_client
     from spiderforge.http.fetcher import StaticFetcher
     from spiderforge.http.ratelimit import build_limiter
-    from spiderforge.monitoring.logging import setup_logging
-    from spiderforge.monitoring.server import start_metrics_server
-    from spiderforge.pipeline import CrawlWorker, Scheduler
+    from spiderforge.pipeline import CrawlWorker
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
-    from spiderforge.queue import MemoryQueue
+    from spiderforge.queue.memory import MemoryQueue
     from spiderforge.storage import PostgresRepository
     from spiderforge.storage.db import build_engine, build_session_factory
     from spiderforge.validation import ContractValidator, QuarantineGate
-
-    settings = Settings()
-    setup_logging(settings.log_level)
 
     registry = SiteRegistry(settings.resolved_config_dir)
     engine = build_engine(settings.database_url)
     sessions = build_session_factory(engine)
     storage = PostgresRepository(sessions)
-    limiter = build_limiter(registry.all())
+
+    redis: Redis[bytes] | None = None
+    if settings.queue_backend == "arq":
+        from spiderforge.queue.arq_backend import ArqQueue
+
+        redis = Redis.from_url(settings.redis_url)
+        queue: MemoryQueue | ArqQueue = ArqQueue(settings.redis_url)
+    else:
+        queue = MemoryQueue()
+
+    limiter = build_limiter(registry.all(), redis=redis)
     client = build_client(timeout_s=30.0)
     static_fetcher = StaticFetcher(client)
-    queue = MemoryQueue()
 
     health = SelectorHealthTracker(storage)
     extractor = ExtractionEngine(health=health)
@@ -91,27 +122,94 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         content_stage=stage,
         concurrency=settings.worker_concurrency,
     )
+    return Stack(
+        settings=settings,
+        registry=registry,
+        engine=engine,
+        storage=storage,
+        queue=queue,
+        redis=redis,
+        client=client,
+        worker=worker,
+        browser_pool=browser_pool,
+    )
+
+
+def cmd_run_worker(args: argparse.Namespace) -> None:
+    del args
+    import asyncio
+
+    from spiderforge.monitoring.logging import setup_logging
+    from spiderforge.monitoring.server import start_metrics_server
+    from spiderforge.pipeline import Scheduler
+
+    settings = Settings()
+    setup_logging(settings.log_level)
+    if settings.otel_enabled:
+        from spiderforge.monitoring.tracing import setup_tracing
+
+        setup_tracing(settings.otel_exporter_endpoint)
+
+    stack = build_stack(settings)
     scheduler = Scheduler(
-        registry, queue, storage, interval_s=settings.scheduler_interval_s
+        stack.registry,
+        stack.queue,
+        stack.storage,
+        interval_s=settings.scheduler_interval_s,
     )
 
     async def main_async() -> None:
         metrics_runner = await start_metrics_server(settings.metrics_port)
-        await browser_pool.start()
+        await stack.browser_pool.start()
         print(
-            f"spiderforge worker: metrics on :{settings.metrics_port}, "
-            f"concurrency={settings.worker_concurrency}"
+            f"spiderforge worker: backend={settings.queue_backend}, "
+            f"metrics=:{settings.metrics_port}, concurrency={settings.worker_concurrency}"
         )
         try:
-            await asyncio.gather(worker.run(), scheduler.run())
+            if settings.queue_backend == "arq":
+                # Distributed mode: the arq worker owns job delivery; the
+                # scheduler runs alongside it in this process.
+                from spiderforge.queue.arq_backend import build_arq_worker, make_crawl_function
+
+                arq_worker = build_arq_worker(
+                    settings.redis_url,
+                    make_crawl_function(stack.worker.process),
+                    concurrency=settings.worker_concurrency,
+                )
+                await asyncio.gather(arq_worker.async_run(), scheduler.run())
+            else:
+                await asyncio.gather(stack.worker.run(), scheduler.run())
         finally:
-            await browser_pool.stop()
+            await stack.browser_pool.stop()
             await metrics_runner.cleanup()
-            await client.aclose()
-            await engine.dispose()
+            await stack.client.aclose()
+            await stack.engine.dispose()
 
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(main_async())
+
+
+def cmd_run_scheduler(args: argparse.Namespace) -> None:
+    """Scheduler-only process (distributed deployments)."""
+    del args
+    import asyncio
+
+    from spiderforge.monitoring.logging import setup_logging
+    from spiderforge.pipeline import Scheduler
+
+    settings = Settings()
+    setup_logging(settings.log_level)
+    stack = build_stack(settings)
+
+    scheduler = Scheduler(
+        stack.registry,
+        stack.queue,
+        stack.storage,
+        interval_s=settings.scheduler_interval_s,
+    )
+    print("spiderforge scheduler: running")
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(scheduler.run())
 
 
 def cmd_migrate(args: argparse.Namespace) -> None:
@@ -129,10 +227,6 @@ def cmd_migrate(args: argparse.Namespace) -> None:
     print("migrations applied")
 
 
-def cmd_shadow_run(args: argparse.Namespace) -> None:
-    _fail("shadow-run: not implemented yet (arrives in Phase 4)")
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="spiderforge")
     parser.add_argument("--config-dir", help="site configs directory (default: configs/sites)")
@@ -143,9 +237,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_validate_config)
 
     sub.add_parser("run-worker", help="run the crawl worker").set_defaults(func=cmd_run_worker)
+    sub.add_parser(
+        "run-scheduler", help="run only the scheduler (distributed deployments)"
+    ).set_defaults(func=cmd_run_scheduler)
     sub.add_parser("migrate", help="apply database migrations").set_defaults(func=cmd_migrate)
-    shadow = sub.add_parser("shadow-run", help="run shadow-mode evaluation")
-    shadow.set_defaults(func=cmd_shadow_run)
     return parser
 
 

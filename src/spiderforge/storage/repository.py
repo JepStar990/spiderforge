@@ -70,8 +70,37 @@ class PostgresRepository:
             return _row_to_state(row) if row else None
 
     async def upsert_state(self, state: CrawlState) -> None:
+        row = _state_to_row(state)
         async with self._sessions() as session:
-            await session.merge(_state_to_row(state))
+            stmt = (
+                pg_insert(CrawlStateRow)
+                .values(
+                    url=row.url,
+                    site_slug=row.site_slug,
+                    state=row.state,
+                    etag=row.etag,
+                    last_modified=row.last_modified,
+                    content_hash=row.content_hash,
+                    updated_at=row.updated_at,
+                    last_error=row.last_error,
+                    error_count=row.error_count,
+                    next_due_at=row.next_due_at,
+                )
+                .on_conflict_do_update(
+                    index_elements=["url"],
+                    set_={
+                        "state": row.state,
+                        "etag": row.etag,
+                        "last_modified": row.last_modified,
+                        "content_hash": row.content_hash,
+                        "updated_at": row.updated_at,
+                        "last_error": row.last_error,
+                        "error_count": row.error_count,
+                        "next_due_at": row.next_due_at,
+                    },
+                )
+            )
+            await session.execute(stmt)
             await session.commit()
 
     async def save_records(self, records: list[ScrapedRecord], state: CrawlState) -> None:
@@ -93,7 +122,36 @@ class PostgresRepository:
             await session.execute(
                 stmt.on_conflict_do_nothing(index_elements=["record_hash"])
             )
-            await session.merge(_state_to_row(state))
+            row = _state_to_row(state)
+            upsert = (
+                pg_insert(CrawlStateRow)
+                .values(
+                    url=row.url,
+                    site_slug=row.site_slug,
+                    state=row.state,
+                    etag=row.etag,
+                    last_modified=row.last_modified,
+                    content_hash=row.content_hash,
+                    updated_at=row.updated_at,
+                    last_error=row.last_error,
+                    error_count=row.error_count,
+                    next_due_at=row.next_due_at,
+                )
+                .on_conflict_do_update(
+                    index_elements=["url"],
+                    set_={
+                        "state": row.state,
+                        "etag": row.etag,
+                        "last_modified": row.last_modified,
+                        "content_hash": row.content_hash,
+                        "updated_at": row.updated_at,
+                        "last_error": row.last_error,
+                        "error_count": row.error_count,
+                        "next_due_at": row.next_due_at,
+                    },
+                )
+            )
+            await session.execute(upsert)
             await session.commit()
 
     async def quarantine(
@@ -228,12 +286,11 @@ class PostgresRepository:
 
     async def set_site_meta(self, site_slug: str, fingerprint: str, version: int) -> None:
         async with self._sessions() as session:
-            await session.merge(
-                SiteMetaRow(
-                    site_slug=site_slug,
-                    schema_fingerprint=fingerprint,
-                    config_version=version,
-                )
+            await self._upsert_site_meta(
+                session,
+                site_slug,
+                schema_fingerprint=fingerprint,
+                config_version=version,
             )
             await session.commit()
 
@@ -248,19 +305,12 @@ class PostgresRepository:
     async def set_active_config(self, site_slug: str, config: SiteConfig) -> None:
         """Promote a config to active (keeps existing fingerprint/version)."""
         async with self._sessions() as session:
-            row = await session.get(SiteMetaRow, site_slug)
-            if row is None:
-                session.add(
-                    SiteMetaRow(
-                        site_slug=site_slug,
-                        schema_fingerprint="",
-                        config_version=config.version,
-                        active_config=config.model_dump(mode="json"),
-                    )
-                )
-            else:
-                row.active_config = config.model_dump(mode="json")
-                row.config_version = config.version
+            await self._upsert_site_meta(
+                session,
+                site_slug,
+                config_version=config.version,
+                active_config=config.model_dump(mode="json"),
+            )
             await session.commit()
 
     async def get_shadow_stats(self, site_slug: str) -> dict[str, int]:
@@ -272,16 +322,24 @@ class PostgresRepository:
 
     async def set_shadow_stats(self, site_slug: str, stats: dict[str, int]) -> None:
         async with self._sessions() as session:
-            row = await session.get(SiteMetaRow, site_slug)
-            if row is None:
-                session.add(
-                    SiteMetaRow(
-                        site_slug=site_slug,
-                        schema_fingerprint="",
-                        config_version=1,
-                        shadow_stats=dict(stats),
-                    )
-                )
-            else:
-                row.shadow_stats = dict(stats)
+            await self._upsert_site_meta(
+                session,
+                site_slug,
+                shadow_stats=dict(stats),
+            )
             await session.commit()
+
+    @staticmethod
+    async def _upsert_site_meta(
+        session: AsyncSession, site_slug: str, **values: object
+    ) -> None:
+        """Atomic INSERT ... ON CONFLICT DO UPDATE — concurrent workers must
+        never race a read-then-insert into a unique violation."""
+        values.setdefault("schema_fingerprint", "")
+        values.setdefault("config_version", 1)
+        stmt = (
+            pg_insert(SiteMetaRow)
+            .values(site_slug=site_slug, **values)
+            .on_conflict_do_update(index_elements=["site_slug"], set_=values)
+        )
+        await session.execute(stmt)
