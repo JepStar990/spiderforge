@@ -1,0 +1,460 @@
+# onedayonly.co.za — South African daily-deals site.
+# First pass: JSON-LD-first strategies; fallbacks are conservative.
+slug: onedayonly
+name: OneDayOnly
+version: 1
+schema_version: 1
+
+base_url: https://www.onedayonly.co.za
+urls:
+  - https://www.onedayonly.co.za/products/1-2l-120w-arcticscoop-soft-touch-digital-ice-cream-maker-model-969137-20261118
+  - https://www.onedayonly.co.za/products/1-2l-multi-rice-cooker-with-automatic-keep-warm-function-mrc100-20261118-1353392
+  - https://www.onedayonly.co.za/products/1-75l-glass-digital-blender-model-number-mnm012-20261118
+  - https://www.onedayonly.co.za/products/1-8-or-2-1m-artificial-pine-needle-christmas-tree-20261102
+  - https://www.onedayonly.co.za/products/1-8m-faux-christmas-garland-20261117
+  - https://www.onedayonly.co.za/products/1-8m-full-length-standing-and-wall-mounted-framed-mirror-20261117
+  - https://www.onedayonly.co.za/products/1-drawer-floating-ribbed-side-table-20261119
+  - https://www.onedayonly.co.za/products/10-piece-stainless-steel-induction-bottom-cookware-set-20261119
+  - https://www.onedayonly.co.za/products/100ml-ladies-be-delicious-fresh-blossom-edp-20261118
+  - https://www.onedayonly.co.za/products/100ml-ladies-happy-parfum-20261118
+  - https://www.onedayonly.co.za/products/11-piece-primary-stainless-steel-cookware-set-20261119
+  - https://www.onedayonly.co.za/products/11-piece-thermo-signal-cookware-set-20261117
+  - https://www.onedayonly.co.za/products/110ml-hair-serum-20261119
+  - https://www.onedayonly.co.za/products/12-piece-essential-cleaning-kit-20261119
+  - https://www.onedayonly.co.za/products/12-piece-leonora-tumbler-set-20261117
+  - https://www.onedayonly.co.za/products/12-piece-premium-stemmed-ballet-glassware-set-20261117
+  - https://www.onedayonly.co.za/products/12-slot-muffin-tray-20261119
+  - https://www.onedayonly.co.za/products/1200mah-rechargeable-desk-bar-fan-20261117
+  - https://www.onedayonly.co.za/products/128gb-spark-10c-dual-sim-smartphone-20261120
+  - https://www.onedayonly.co.za/products/12mp-ai-camera-smart-glasses-with-power-capsule-model-rv203-20261118
+  - https://www.onedayonly.co.za/products/12x-100g-wet-dog-food-20261118
+  - https://www.onedayonly.co.za/products/13-pocket-expandable-file-organiser-with-carry-handle-20261116
+  - https://www.onedayonly.co.za/products/1400w-powerblend-7-kitchen-system-model-jb7568bk-20261118
+  - https://www.onedayonly.co.za/products/14kg-counter-top-bullet-ice-maker-model-smic-15-20261118
+  - https://www.onedayonly.co.za/products/14x-38g-chewy-coated-candy-20261119
+  - https://www.onedayonly.co.za/products/1500ml-sandra-crystal-glass-decanter-20261119
+  - https://www.onedayonly.co.za/products/15kg-neoprene-weighted-vest-20261118
+  - https://www.onedayonly.co.za/products/17-piece-stainless-steel-induction-bottom-jumbo-cookware-set-20261117
+  - https://www.onedayonly.co.za/products/180cm-vero-curved-floor-lamp-20261119
+  - https://www.onedayonly.co.za/products/180kg-load-capacity-modena-camping-chair-20261119
+  - https://www.onedayonly.co.za/products/180w-coffee-bean-grinder-model-tsm6a013b-20261118-1353217
+  - https://www.onedayonly.co.za/products/18v-xr-mclaren-brushless-hammer-drill-with-4ah-and-case-model-dcd86mm1t-qw-20261116
+  - https://www.onedayonly.co.za/products/18x-velvet-foam-interlocking-tiles-20261119
+  - https://www.onedayonly.co.za/products/2-4g-wireless-optical-mouse-20261119
+  - https://www.onedayonly.co.za/products/2-door-metal-storage-cabinet-20261113
+  - https://www.onedayonly.co.za/products/2-hook-matte-metal-door-hook-20261116
+  - https://www.onedayonly.co.za/products/2-night-stay-stargazing-tent-per-couple-20261119
+  - https://www.onedayonly.co.za/products/2-or-4x-savona-minimalist-dining-chairs-20261119
+  - https://www.onedayonly.co.za/products/2-piece-380ml-shampoo-conditioner-set-20261118
+  - https://www.onedayonly.co.za/products/2-piece-easy-cook-frypan-set-20261119
+  - https://www.onedayonly.co.za/products/2-piece-ladies-short-activewear-set-20261118
+  - https://www.onedayonly.co.za/products/20-piece-wooden-toy-coffee-shop-playset-20261118
+  - https://www.onedayonly.co.za/products/200kg-load-capacity-roamer-camping-chair-20261119
+  - https://www.onedayonly.co.za/products/200ml-heat-sun-protection-detangling-spray-20261119
+  - https://www.onedayonly.co.za/products/20x-11g-peak-amino-acid-energy-sachets-20261118
+  - https://www.onedayonly.co.za/products/23l-mini-kitchen-oven-model-sfmk23-20261119
+  - https://www.onedayonly.co.za/products/24cm-primary-stainless-steel-saute-pan-20261119
+  - https://www.onedayonly.co.za/products/24x-275ml-whiskey-and-apple-spritz-20261119
+  - https://www.onedayonly.co.za/products/24x-32g-energy-gels-20261118
+  - https://www.onedayonly.co.za/products/24x-340ml-raspberry-krystal-weiss-20261119
+  - https://www.onedayonly.co.za/products/24x-500ml-re-usable-still-water-bottles-with-illustrations-20261118
+  - https://www.onedayonly.co.za/products/2500w-multipower-meat-mincer-with-shredder-20261118
+  - https://www.onedayonly.co.za/products/25l-iq500-built-in-microwave-with-grill-model-be555lms0-20261118
+  - https://www.onedayonly.co.za/products/26cm-xl-intense-round-grill-20261119
+  - https://www.onedayonly.co.za/products/2kg-super-vegan-protein-20261118
+  - https://www.onedayonly.co.za/products/2m-solar-led-string-lights-20261106
+  - https://www.onedayonly.co.za/products/2x-10-s-reusable-heat-insulation-food-storage-covers-20261027
+  - https://www.onedayonly.co.za/products/2x-1500w-1-8l-aqua-stainless-steel-cordless-electric-kettles-20261119
+  - https://www.onedayonly.co.za/products/2x-1kg-classic-choc-biscuits-20261118
+  - https://www.onedayonly.co.za/products/2x-2-7kg-meaty-nuggets-dry-adult-cat-food-20261118
+  - https://www.onedayonly.co.za/products/2x-20-s-male-enhancement-supplement-capsules-20261119
+  - https://www.onedayonly.co.za/products/2x-20w-usb-c-fast-charging-blocks-20261119
+  - https://www.onedayonly.co.za/products/2x-2400ma-usb-and-type-c-universal-travel-adapters-20261119
+  - https://www.onedayonly.co.za/products/2x-2m-30w-fast-charging-type-c-to-lightning-cables-20261119
+  - https://www.onedayonly.co.za/products/2x-3-in-1-foldable-silicone-device-stands-20261119
+  - https://www.onedayonly.co.za/products/2x-4-s-1-5v-longlife-zinc-batteries-20261118
+  - https://www.onedayonly.co.za/products/2x-4-s-100g-multipack-wet-dog-food-20261118
+  - https://www.onedayonly.co.za/products/2x-5-tier-galvanised-shelves-20261119
+  - https://www.onedayonly.co.za/products/2x-5l-fabric-softeners-20261119
+  - https://www.onedayonly.co.za/products/2x-72-s-or-120-s-fast-acting-hydrocolloid-acne-patches-20261118
+  - https://www.onedayonly.co.za/products/2x-750ml-milktart-cream-liqueurs-20261119
+  - https://www.onedayonly.co.za/products/2x-9l-portable-rechargeable-spray-mist-fans-and-power-banks-20261120
+  - https://www.onedayonly.co.za/products/2x-bamboo-marinade-brushes-20261119
+  - https://www.onedayonly.co.za/products/2x-boucle-dining-chairs-20261119
+  - https://www.onedayonly.co.za/products/2x-braai-grill-cleaning-brushes-20261110
+  - https://www.onedayonly.co.za/products/2x-ergonomic-laptop-cooling-fans-20261119
+  - https://www.onedayonly.co.za/products/2x-fat-burn-capsules-or-liquids-20261118
+  - https://www.onedayonly.co.za/products/2x-high-surge-safe-plug-protectors-20261118
+  - https://www.onedayonly.co.za/products/2x-insulated-car-backseat-organisers-with-tissue-dispensers-20261117
+  - https://www.onedayonly.co.za/products/2x-kids-board-books-20261119
+  - https://www.onedayonly.co.za/products/2x-led-stainless-steel-tweezers-20261117
+  - https://www.onedayonly.co.za/products/2x-magic-colour-changing-bath-books-20261119
+  - https://www.onedayonly.co.za/products/2x-portable-roll-on-instant-stain-removers-20261116
+  - https://www.onedayonly.co.za/products/2x-pu-leather-pen-and-glasses-holders-with-snap-hooks-20261116
+  - https://www.onedayonly.co.za/products/2x-single-drawer-bedside-tables-20261110
+  - https://www.onedayonly.co.za/products/2x-solar-charging-mini-wireless-speakers-20261119
+  - https://www.onedayonly.co.za/products/2x-vegan-leather-bar-stools-20261119
+  - https://www.onedayonly.co.za/products/2x-vehicle-traction-recovery-tracks-with-jack-bases-20261117
+  - https://www.onedayonly.co.za/products/2x-water-proof-phone-pouches-20261119
+  - https://www.onedayonly.co.za/products/2x-wood-and-rope-curtain-ties-20261119
+  - https://www.onedayonly.co.za/products/3-in-1-ergonomic-heated-neck-and-lumbar-massage-pillow-20261116
+  - https://www.onedayonly.co.za/products/3-in-1-kitchen-food-processor-set-20261111
+  - https://www.onedayonly.co.za/products/3-in-1-rainforest-sensory-gym-20261118
+  - https://www.onedayonly.co.za/products/3-piece-day-to-night-skincare-set-20261118
+  - https://www.onedayonly.co.za/products/3-piece-hard-shell-luggage-set-20261118
+  - https://www.onedayonly.co.za/products/30-piece-giant-floor-puzzle-20261119
+  - https://www.onedayonly.co.za/products/30-piece-reusable-freezer-bags-20261116
+  - https://www.onedayonly.co.za/products/300-lumens-compact-lantern-model-ml4-20261119
+  - https://www.onedayonly.co.za/products/300tc-egyptian-cotton-sateen-duvet-cover-set-20261118
+  - https://www.onedayonly.co.za/products/300tc-egyptian-cotton-sateen-fitted-sheet-20261118
+  - https://www.onedayonly.co.za/products/300w-x8-foldable-electric-scooter-20261110
+  - https://www.onedayonly.co.za/products/30cm-giant-batman-figure-20261118
+  - https://www.onedayonly.co.za/products/350g-multi-radiance-pearl-plus-collagen-pouch-20261120
+  - https://www.onedayonly.co.za/products/35w-24-speed-bladeless-fan-model-rhblf01-20261119
+  - https://www.onedayonly.co.za/products/3x-12-s-washing-machine-effervescent-cleaning-tablets-20261117
+  - https://www.onedayonly.co.za/products/3x-300g-good-morning-breakfast-biscuits-20261118
+  - https://www.onedayonly.co.za/products/3x-60g-cat-treats-20261118
+  - https://www.onedayonly.co.za/products/3x-expandable-storage-organisers-with-handles-20261116
+  - https://www.onedayonly.co.za/products/3x-silicone-drain-stoppers-20261117
+  - https://www.onedayonly.co.za/products/3x3m-ezy-up-gazebo-20261119
+  - https://www.onedayonly.co.za/products/4-3mm-ladies-thermaflex-wetsuit-20261113
+  - https://www.onedayonly.co.za/products/4-3mm-men-s-hydroflex-full-wetsuit-20261113
+  - https://www.onedayonly.co.za/products/4-3mm-mens-coreflex-full-wetsuit-20261113
+  - https://www.onedayonly.co.za/products/4-in-1-emergency-car-tyre-pump-and-jump-starter-kit-20261118
+  - https://www.onedayonly.co.za/products/4-in-1-refillable-travel-toiletry-bottle-set-with-case-20261116
+  - https://www.onedayonly.co.za/products/400ml-or-1000ml-sulfate-free-ultra-rich-shampoo-20261118
+  - https://www.onedayonly.co.za/products/44cm-legacy-braai-stand-20261118
+  - https://www.onedayonly.co.za/products/450g-bovine-collagen-creamer-pouch-20261120
+  - https://www.onedayonly.co.za/products/4x-540ml-pure-cabernet-wine-glasses-20261119
+  - https://www.onedayonly.co.za/products/4x-542ml-pure-longdrink-tumbler-glasses-20261119
+  - https://www.onedayonly.co.za/products/4x-7-piece-rodeo-chicken-dog-treats-20261118
+  - https://www.onedayonly.co.za/products/4x-high-surge-plug-tops-20261118
+  - https://www.onedayonly.co.za/products/4x-tasty-minis-chewy-chunks-dog-treats-20261118
+  - https://www.onedayonly.co.za/products/5-in-1-professional-hot-air-styling-brush-20261117
+  - https://www.onedayonly.co.za/products/5-piece-marble-coating-knife-set-with-peeler-20261119
+  - https://www.onedayonly.co.za/products/5-piece-multifunctional-hot-air-styler-set-with-case-20261117
+  - https://www.onedayonly.co.za/products/5-tier-heavy-duty-adjustable-steel-shelf-20261116
+  - https://www.onedayonly.co.za/products/50-caliber-sentinel-gen-2-co-launcher-kit-20261119
+  - https://www.onedayonly.co.za/products/500ml-infused-purple-shampoo-20261119
+  - https://www.onedayonly.co.za/products/50ml-ladies-beautiful-magnolia-edp-20261118
+  - https://www.onedayonly.co.za/products/50ml-ladies-daisy-edt-20261118
+  - https://www.onedayonly.co.za/products/50ml-ladies-l-eau-d-issey-edt-20261120
+  - https://www.onedayonly.co.za/products/50w-pedestal-fan-with-remote-control-model-mfa103-20261119
+  - https://www.onedayonly.co.za/products/54-piece-tool-advent-calendar-20261116
+  - https://www.onedayonly.co.za/products/5l-silk-shampoo-and-conditioner-set-20261119
+  - https://www.onedayonly.co.za/products/5x-20-s-value-drawstring-refuse-bags-20261118
+  - https://www.onedayonly.co.za/products/5x-7-s-dentastix-dog-oral-care-treats-20261118
+  - https://www.onedayonly.co.za/products/6-piece-500gsm-100-cotton-towel-set-20261119
+  - https://www.onedayonly.co.za/products/6-piece-christmas-cutlery-holder-set-20261116
+  - https://www.onedayonly.co.za/products/65-neo-qled-8k-smart-tv-model-qn700b-20261119
+  - https://www.onedayonly.co.za/products/650w-2-slice-electric-toaster-20261119
+  - https://www.onedayonly.co.za/products/65w-pd-desktop-charger-with-1-5m-cable-20261119
+  - https://www.onedayonly.co.za/products/6x-1l-salzburg-jugs-with-handles-20261117
+  - https://www.onedayonly.co.za/products/6x-200g-betta-snack-biscuits-20261118
+  - https://www.onedayonly.co.za/products/6x-220ml-champagne-flutes-20261117
+  - https://www.onedayonly.co.za/products/6x-250ml-sandra-crystal-stemless-flutes-20261117
+  - https://www.onedayonly.co.za/products/6x-360ml-crystal-wine-glasses-20261117
+  - https://www.onedayonly.co.za/products/6x-40g-dentabites-cat-treats-20261118
+  - https://www.onedayonly.co.za/products/6x-40g-mini-biscuits-20261118
+  - https://www.onedayonly.co.za/products/6x-440ml-sandra-highball-tumblers-20261117
+  - https://www.onedayonly.co.za/products/6x-45g-assorted-chocolate-coated-candies-20261119
+  - https://www.onedayonly.co.za/products/6x-600ml-stemless-bordeaux-glasses-20261117
+  - https://www.onedayonly.co.za/products/6x-85g-single-pouch-adult-wet-food-20261118
+  - https://www.onedayonly.co.za/products/6x-crystal-glass-tumblers-20261117
+  - https://www.onedayonly.co.za/products/6x-dining-placemats-20261116
+  - https://www.onedayonly.co.za/products/6x-grenache-noir-2025-20261118
+  - https://www.onedayonly.co.za/products/6x-shiraz-rose-20261118
+  - https://www.onedayonly.co.za/products/6x-vegan-leather-christmas-placemats-20261119
+  - https://www.onedayonly.co.za/products/7-day-detachable-daily-pill-organiser-with-checkbox-20261116
+  - https://www.onedayonly.co.za/products/7-piece-mini-mature-skincare-set-20261118
+  - https://www.onedayonly.co.za/products/7-piece-super-cook-cookware-set-20261119
+  - https://www.onedayonly.co.za/products/700w-2-slice-non-stick-sandwich-maker-20261119
+  - https://www.onedayonly.co.za/products/70g-wet-cat-food-12-s-20261118
+  - https://www.onedayonly.co.za/products/72-piece-mirror-finish-cutlery-set-20261119
+  - https://www.onedayonly.co.za/products/750g-peak-protein-plant-based-shake-20261118
+  - https://www.onedayonly.co.za/products/750ml-gin-20261119
+  - https://www.onedayonly.co.za/products/750ml-peated-ballybannon-irish-single-malt-whiskey-20261120
+  - https://www.onedayonly.co.za/products/750ml-premium-ceramic-tequila-20261119
+  - https://www.onedayonly.co.za/products/750w-stainless-steel-hand-blender-set-with-glass-chopper-bowl-model-hba81762bx-20261117
+  - https://www.onedayonly.co.za/products/75l-rectangle-bamboo-storage-and-laundry-basket-20261117
+  - https://www.onedayonly.co.za/products/7600mah-portable-electric-shower-with-digital-display-20261119
+  - https://www.onedayonly.co.za/products/7l-badger-series-soft-cooler-box-20261119
+  - https://www.onedayonly.co.za/products/7l-stainless-steel-digital-khealthy-air-fryer-model-hfm80-000ss-20261119
+  - https://www.onedayonly.co.za/products/8-drawer-multi-functional-storage-trolley-cart-20261111-1348567
+  - https://www.onedayonly.co.za/products/8-piece-hanging-bell-christmas-ornament-set-20261116
+  - https://www.onedayonly.co.za/products/8-piece-ingenio-oven-safe-stone-grey-cookware-set-20261117
+  - https://www.onedayonly.co.za/products/8-piece-stainless-steel-containers-with-lids-20261117
+  - https://www.onedayonly.co.za/products/800g-pure-collagen-powder-20261102
+  - https://www.onedayonly.co.za/products/85g-adult-wet-food-12-s-20261118
+  - https://www.onedayonly.co.za/products/8x-solar-powered-candy-cane-path-lights-20261106
+  - https://www.onedayonly.co.za/products/92cm-christmas-standing-reindeer-with-moving-head-20261119
+  - https://www.onedayonly.co.za/products/9ct-white-gold-lab-grown-diamond-earring-studs-20261119
+  - https://www.onedayonly.co.za/products/9l-dual-digital-air-fryer-model-rhaf09dss-20261119
+  - https://www.onedayonly.co.za/products/accentum-plus-wireless-active-noise-cancelling-headphones-20261118
+  - https://www.onedayonly.co.za/products/afghan-bokhara-rug-20261118
+  - https://www.onedayonly.co.za/products/aluminium-solar-rechargeable-lantern-20261111
+  - https://www.onedayonly.co.za/products/amalfi-round-rug-collection-20261119
+  - https://www.onedayonly.co.za/products/assorted-motorised-construction-track-set-20261118
+  - https://www.onedayonly.co.za/products/ballerina-class-breakfast-combo-20261119
+  - https://www.onedayonly.co.za/products/beyonce-one-of-one-history-lessons-love-letters-and-affirmations-from-a-cultural-icon-20261119
+  - https://www.onedayonly.co.za/products/blue-blocking-reading-glasses-20261118
+  - https://www.onedayonly.co.za/products/cast-aluminium-and-stainless-steel-garlic-press-20261117
+  - https://www.onedayonly.co.za/products/christmas-wrapping-paper-storage-bag-with-pocket-20261112
+  - https://www.onedayonly.co.za/products/classic-princess-24-day-advent-calendar-20261116
+  - https://www.onedayonly.co.za/products/clear-pvc-toy-storage-bag-20261116
+  - https://www.onedayonly.co.za/products/contemporary-bench-20261119
+  - https://www.onedayonly.co.za/products/convertible-corduroy-floor-lounger-20261119
+  - https://www.onedayonly.co.za/products/convertible-french-daybed-20261119
+  - https://www.onedayonly.co.za/products/copper-gel-cooling-memory-foam-throne-mattress-20261118
+  - https://www.onedayonly.co.za/products/countertop-water-dispenser-model-rhtwd4-20261119
+  - https://www.onedayonly.co.za/products/cubic-zirconia-star-plated-hoop-earrings-20261112
+  - https://www.onedayonly.co.za/products/daily-striped-woven-tote-bag-20261119
+  - https://www.onedayonly.co.za/products/daintree-personal-wheeled-hard-cooler-20261119
+  - https://www.onedayonly.co.za/products/diecast-aluminium-marble-or-ceramic-coated-cookware-set-20261119
+  - https://www.onedayonly.co.za/products/dream-plane-with-pilot-doll-20261118
+  - https://www.onedayonly.co.za/products/electric-gravity-salt-and-pepper-grinder-set-20261117
+  - https://www.onedayonly.co.za/products/electronic-height-adjustable-desk-with-smart-control-pad-20261110
+  - https://www.onedayonly.co.za/products/ena-4-full-metropolitan-black-coffee-machine-model-15608-20261118
+  - https://www.onedayonly.co.za/products/ergonomic-office-chair-20261119
+  - https://www.onedayonly.co.za/products/ergonomic-reclining-gaming-chair-with-adjustable-footrest-lumbar-support-20261110
+  - https://www.onedayonly.co.za/products/essential-water-resistant-travel-pouch-20261119
+  - https://www.onedayonly.co.za/products/extra-large-flat-mop-and-dual-chamber-bucket-with-2-mop-pads-20261117
+  - https://www.onedayonly.co.za/products/fast-cut-herb-tool-20261117
+  - https://www.onedayonly.co.za/products/fingerprint-fun-20261119
+  - https://www.onedayonly.co.za/products/floating-colour-changing-led-fish-pool-light-20261116
+  - https://www.onedayonly.co.za/products/florence-blossom-rug-20261119
+  - https://www.onedayonly.co.za/products/florence-botanical-rug-20261119
+  - https://www.onedayonly.co.za/products/foldable-boo-tique-hotel-dollhouse-playset-20261118
+  - https://www.onedayonly.co.za/products/forest-fir-christmas-tree-20261106
+  - https://www.onedayonly.co.za/products/formula-1-collectors-headwear-20261119
+  - https://www.onedayonly.co.za/products/full-body-resistance-pull-rope-with-foot-pedals-20261116
+  - https://www.onedayonly.co.za/products/full-grain-leather-armchair-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-aubrey-everyday-handbag-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-bella-sand-multi-compartment-handbag-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-brooklyn-duffel-bag-20261117
+  - https://www.onedayonly.co.za/products/genuine-leather-classic-backpack-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-cleo-handbag-20261120
+  - https://www.onedayonly.co.za/products/genuine-leather-enzo-city-backpack-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-pop-up-wallet-20261119
+  - https://www.onedayonly.co.za/products/genuine-leather-toiletry-bag-20261119
+  - https://www.onedayonly.co.za/products/gold-lab-grown-diamond-solitaire-ring-20261119
+  - https://www.onedayonly.co.za/products/hardcover-192-page-a5-2027-week-to-view-personalised-diary-voucher-redemption-20261118
+  - https://www.onedayonly.co.za/products/head-cooling-and-pain-relieving-gel-pack-20261116
+  - https://www.onedayonly.co.za/products/health-bluetooth-body-scale-20261119
+  - https://www.onedayonly.co.za/products/high-capacity-bathroom-scale-20261119
+  - https://www.onedayonly.co.za/products/hudson-stylish-anti-theft-backpack-20261119
+  - https://www.onedayonly.co.za/products/hush-puppy-dual-hd-memory-foam-dog-mattress-with-waterproof-cover-20261118
+  - https://www.onedayonly.co.za/products/indoor-and-outdoor-hanging-pod-chair-with-cushions-20261118
+  - https://www.onedayonly.co.za/products/indoor-outdoor-flat-weave-triangle-mosaic-rug-20261119
+  - https://www.onedayonly.co.za/products/interactive-barista-station-with-accessories-20261027
+  - https://www.onedayonly.co.za/products/interactive-musical-smoothie-maker-toy-20261118
+  - https://www.onedayonly.co.za/products/iq700-built-in-stainless-steel-oven-model-hb656gbs6b-20261118
+  - https://www.onedayonly.co.za/products/lab-grown-diamond-solitaire-ring-20261119
+  - https://www.onedayonly.co.za/products/ladies-fluffy-hooded-onesies-20261118
+  - https://www.onedayonly.co.za/products/ladies-fresh-foam-amaste-running-shoes-20261118
+  - https://www.onedayonly.co.za/products/ladies-no-hook-and-eye-slip-on-jelly-bra-20261118
+  - https://www.onedayonly.co.za/products/ladies-ribbed-comfort-jelly-bra-20261116
+  - https://www.onedayonly.co.za/products/ladies-sentry-padded-jacket-20261119
+  - https://www.onedayonly.co.za/products/ladies-strappy-gold-toe-ring-flat-sandals-20261119
+  - https://www.onedayonly.co.za/products/ladies-tektrel-trail-running-shoes-20261118
+  - https://www.onedayonly.co.za/products/ladies-trail-rip-stop-short-sleeve-shirt-20261119
+  - https://www.onedayonly.co.za/products/ladies-wonder-d-two-hand-gunmetal-stainless-steel-watch-20261119
+  - https://www.onedayonly.co.za/products/large-storage-bags-with-thick-fabric-reinforced-handles-20261117
+  - https://www.onedayonly.co.za/products/large-wooden-wall-clock-20261119
+  - https://www.onedayonly.co.za/products/lithium-4-in-1-dustbuster-hand-vacuum-on-a-stick-model-nsva315j-qw-20261116
+  - https://www.onedayonly.co.za/products/maya-vertical-panel-velvet-headboard-20261119
+  - https://www.onedayonly.co.za/products/memory-foam-throne-dog-mattress-20261118
+  - https://www.onedayonly.co.za/products/men-s-237-lifestyle-sneakers-20261118
+  - https://www.onedayonly.co.za/products/men-s-alex-polarised-sunglasses-20261119
+  - https://www.onedayonly.co.za/products/men-s-anchor-tactic-shorts-20261118
+  - https://www.onedayonly.co.za/products/men-s-casey-polarised-sunglasses-20261119
+  - https://www.onedayonly.co.za/products/men-s-ccc-tracksuit-pants-20261118
+  - https://www.onedayonly.co.za/products/men-s-cream-performance-golf-shorts-20261119
+  - https://www.onedayonly.co.za/products/men-s-essential-golf-outerwear-20261119
+  - https://www.onedayonly.co.za/products/men-s-finley-polarised-sunglasses-20261119
+  - https://www.onedayonly.co.za/products/men-s-fresh-foam-x-evoz-v4-running-shoes-20261118
+  - https://www.onedayonly.co.za/products/men-s-glycerin-23-road-running-shoes-20261116
+  - https://www.onedayonly.co.za/products/men-s-mr-daddy-2-0-chronograph-brown-leather-watch-20261119
+  - https://www.onedayonly.co.za/products/men-s-or-ladies-ccc-team-tracksuit-pants-20261118
+  - https://www.onedayonly.co.za/products/men-s-or-ladies-fresh-foam-arishi-v4-tiralux-running-shoes-20261113
+  - https://www.onedayonly.co.za/products/men-s-or-ladies-xxio-11-golf-individual-iron-20261119
+  - https://www.onedayonly.co.za/products/men-s-or-ladies-xxio-12-golf-individual-iron-20261119
+  - https://www.onedayonly.co.za/products/men-s-reef-cruizer-sandals-20261119
+  - https://www.onedayonly.co.za/products/men-s-softshell-bodywarmer-jacket-20261119
+  - https://www.onedayonly.co.za/products/men-s-spiked-chronograph-stainless-steel-watch-20261119
+  - https://www.onedayonly.co.za/products/men-s-swat-gloves-20261119
+  - https://www.onedayonly.co.za/products/men-s-trail-ripstop-shirt-20261119
+  - https://www.onedayonly.co.za/products/men-s-trail-utility-trousers-20261119
+  - https://www.onedayonly.co.za/products/men-s-trust-tarnish-proof-necklace-20261119
+  - https://www.onedayonly.co.za/products/men-s-ultra-1-trail-runner-shoes-20261119
+  - https://www.onedayonly.co.za/products/men-s-xxio-x-golf-regular-flex-individual-iron-20261119
+  - https://www.onedayonly.co.za/products/modern-office-chair-20261119
+  - https://www.onedayonly.co.za/products/modern-oval-rug-collection-20261119
+  - https://www.onedayonly.co.za/products/modern-urban-galaxy-fusion-rug-20261119
+  - https://www.onedayonly.co.za/products/moroccan-rug-collection-20261119
+  - https://www.onedayonly.co.za/products/motorised-train-track-set-20261118
+  - https://www.onedayonly.co.za/products/multi-colour-leather-purse-20261119
+  - https://www.onedayonly.co.za/products/multi-functional-heavy-duty-metal-storage-cabinet-20261116
+  - https://www.onedayonly.co.za/products/nekteck-7-piece-massage-gun-20261112
+  - https://www.onedayonly.co.za/products/nekteck-cordless-neck-massager-20261112
+  - https://www.onedayonly.co.za/products/nutrimix-fusion-blender-model-mnm009-20261112
+  - https://www.onedayonly.co.za/products/orthopedic-gel-cooling-memory-foam-mattress-20261118
+  - https://www.onedayonly.co.za/products/orthopedic-memory-foam-mattress-20261118
+  - https://www.onedayonly.co.za/products/outdoor-camping-multi-purpose-or-hiking-durable-mat-20261119
+  - https://www.onedayonly.co.za/products/party-unboxed-doll-with-accessories-20261113
+  - https://www.onedayonly.co.za/products/peak-hydrate-electrolytes-and-mineral-drink-sachets-20-s-20261118
+  - https://www.onedayonly.co.za/products/pearlescent-sensory-fidget-cloud-squishy-toy-20261118
+  - https://www.onedayonly.co.za/products/pharoe-copper-gel-cooling-memory-foam-mattress-20261118
+  - https://www.onedayonly.co.za/products/plant-based-d3-k2-gummies-with-calcium-60-s-20261118
+  - https://www.onedayonly.co.za/products/plated-elegant-cubic-zirconia-earrings-and-necklace-set-20261112
+  - https://www.onedayonly.co.za/products/portable-makeup-brush-storage-case-and-holder-20261119
+  - https://www.onedayonly.co.za/products/premium-cotton-rug-20261119
+  - https://www.onedayonly.co.za/products/professional-hair-curling-wand-with-ceramic-coating-20261117
+  - https://www.onedayonly.co.za/products/proflex-bakeware-tartlet-tray-20261119
+  - https://www.onedayonly.co.za/products/pvc-printed-table-runner-20261119
+  - https://www.onedayonly.co.za/products/rgb-portable-bluetooth-speaker-20261119
+  - https://www.onedayonly.co.za/products/rustica-90cm-5-burner-gas-hob-with-gas-oven-or-electric-oven-20261118
+  - https://www.onedayonly.co.za/products/shiraz-and-cabernet-sauvignon-mixed-case-20261119
+  - https://www.onedayonly.co.za/products/skate-fingerboard-with-skate-shoes-20261118
+  - https://www.onedayonly.co.za/products/stainless-steel-kitchen-pull-out-faucet-20261118
+  - https://www.onedayonly.co.za/products/step-o-pedic-dog-steps-20261118
+  - https://www.onedayonly.co.za/products/stitch-collectable-figure-set-20261118
+  - https://www.onedayonly.co.za/products/supreme-marble-coated-double-fry-grill-pan-20261119
+  - https://www.onedayonly.co.za/products/tactical-ballistic-shooting-glasses-20261119
+  - https://www.onedayonly.co.za/products/the-art-of-organizing-thoughts-hardcover-20261119
+  - https://www.onedayonly.co.za/products/the-complete-works-7-books-20261118
+  - https://www.onedayonly.co.za/products/the-empowered-educator-10-lessons-to-prevent-burnout-reclaim-your-joy-and-unlock-your-teaching-potential-paperback-20261119
+  - https://www.onedayonly.co.za/products/the-little-book-of-wedding-checklists-deluxe-edition-all-the-lists-and-tips-you-need-to-plan-the-big-day-20261119
+  - https://www.onedayonly.co.za/products/the-snoozy-lounging-dog-bed-20261118
+  - https://www.onedayonly.co.za/products/the-trials-of-apollo-collection-5-books-20261118
+  - https://www.onedayonly.co.za/products/thermal-insulated-lunch-bag-with-shoulder-strap-20261116
+  - https://www.onedayonly.co.za/products/three-layer-glass-pearl-and-disk-plated-necklace-20261112
+  - https://www.onedayonly.co.za/products/throne-gel-cooling-memory-foam-mattress-20261118
+  - https://www.onedayonly.co.za/products/total-performance-induction-frypan-20261119
+  - https://www.onedayonly.co.za/products/triology-paint-splash-rug-20261119
+  - https://www.onedayonly.co.za/products/two-tier-round-side-table-20261119
+  - https://www.onedayonly.co.za/products/ultra-soft-axolotl-shape-retention-plush-gumdrop-toy-20261119
+  - https://www.onedayonly.co.za/products/ultra-soft-halloween-shape-retention-plush-gumdrop-toy-20261119
+  - https://www.onedayonly.co.za/products/unisex-f1-team-logo-shirts-20261119
+  - https://www.onedayonly.co.za/products/unisex-limited-edition-red-bull-racing-hoodies-20261119
+  - https://www.onedayonly.co.za/products/urban-lark-abstract-rug-20261119
+  - https://www.onedayonly.co.za/products/urban-painted-splash-rug-20261119
+  - https://www.onedayonly.co.za/products/urban-vista-abstract-rug-20261119
+  - https://www.onedayonly.co.za/products/vibrating-foam-roller-20261118
+  - https://www.onedayonly.co.za/products/vitamin-gummies-60-s-20261118
+  - https://www.onedayonly.co.za/products/waffle-bath-sheet-20261119
+  - https://www.onedayonly.co.za/products/waffle-hand-towel-20261119
+  - https://www.onedayonly.co.za/products/waterproof-snoozer-dual-hd-memory-foam-mattress-20261118
+  - https://www.onedayonly.co.za/products/wide-brim-straw-sun-visor-hat-20261119
+  - https://www.onedayonly.co.za/products/windproof-magnetic-door-stopper-20261116
+  - https://www.onedayonly.co.za/products/wireless-mouse-20261119
+  - https://www.onedayonly.co.za/products/wood-and-silicone-shape-sorting-puzzle-20261118
+  - https://www.onedayonly.co.za/products/wooden-christmas-tree-20261117
+crawl_interval_seconds: 86400  # daily deals change daily
+requires_js: false
+
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990/spiderforge; polite scraper)
+
+items:
+  kind: single
+
+fields:
+  - name: name
+    type: str
+    required: true
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].name | [0]"
+      - kind: css
+        selector: "h1"
+        transforms:
+          - name: strip
+
+  - name: price_cents
+    type: price_cents
+    required: true
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].offers[0].price | [0]"
+        # no price_to_cents transform: the price_cents type coercion
+        # multiplies by 100 itself (applying both would be 100x)
+      - kind: regex
+        selector: "R\\s?([0-9][\\d .,]*)"
+
+  - name: image
+    type: url
+    required: true
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].image | [0]"
+      - kind: css
+        selector: 'meta[property="og:image"]'
+        attribute: content
+
+  - name: brand
+    type: str
+    required: false
+    default: ""
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].brand.name | [0]"
+
+  - name: availability
+    type: str
+    required: false
+    default: ""
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].offers[0].availability | [0]"
+        transforms:
+          - name: regex_extract
+            args: ["([^/]+)$"]
+
+  - name: price_valid_until
+    type: datetime
+    required: false
+    default: ""
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].offers[0].priceValidUntil | [0]"
+        transforms:
+          - name: iso_date
+
+  - name: item_condition
+    type: str
+    required: false
+    default: ""
+    strategies:
+      - kind: jsonld
+        selector: "graph[?type=='Product'].offers[0].itemCondition | [0]"
+        transforms:
+          - name: regex_extract
+            args: ["([^/]+)$"]
+
+rate_limit:
+  bucket:
+    rate: 2.0      # 2 requests/second sustained
+    burst: 4
+  aimd:
+    initial_concurrency: 2
+    max_concurrency: 6
+    window_requests: 20
+    error_ratio_threshold: 0.05
+    latency_p99_ms: 3000.0
+    additive_step: 1
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 20
+    recovery_timeout_s: 60.0
+    half_open_probes: 2
+
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+  retryable_statuses: [429, 500, 502, 503]
+
+validation:
+  max_missing_required_ratio: 0.0   # any missing required field -> quarantine
+  fill_rate_alert_threshold: 0.9
