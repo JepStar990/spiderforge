@@ -20,6 +20,7 @@ urls:
 
 crawl_interval_seconds: 86400  # daily
 requires_js: false
+respect_robots: true  # default; set false only with explicit site permission
 
 request_timeout_s: 30.0
 user_agent: SpiderforgeBot/0.1 (+https://example.com/bot; polite scraper)

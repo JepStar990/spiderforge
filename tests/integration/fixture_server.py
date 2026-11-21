@@ -44,6 +44,7 @@ class FixtureServer:
         self.app.router.add_get("/rate-limited", self._rate_limited)
         self.app.router.add_get("/missing", self._missing)
         self.app.router.add_get("/slow", self._slow)
+        self.app.router.add_get("/robots.txt", self._robots)
 
         self._port: int | None = None
         self._runner: web.AppRunner | None = None
@@ -52,6 +53,7 @@ class FixtureServer:
         self.mutable_counter = 0
         self.transient_failures_left = 0
         self.sustained_healthy = False
+        self.robots_body = ""
 
     # ------------------------------------------------------------ lifecycle
 
@@ -76,6 +78,7 @@ class FixtureServer:
         self.mutable_counter = 0
         self.transient_failures_left = 0
         self.sustained_healthy = False
+        self.robots_body = ""
 
     # ------------------------------------------------------------ routes
 
@@ -147,6 +150,11 @@ class FixtureServer:
 
     async def _missing(self, request: web.Request) -> web.Response:
         return web.Response(status=404, text="not found")
+
+    async def _robots(self, request: web.Request) -> web.Response:
+        if not self.robots_body:
+            return web.Response(status=404, text="not found")
+        return web.Response(text=self.robots_body, content_type="text/plain")
 
     async def _slow(self, request: web.Request) -> web.Response:
         await asyncio.sleep(2.0)

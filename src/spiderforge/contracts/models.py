@@ -229,6 +229,10 @@ class SiteConfig(BaseModel):
     browser_budget: int = Field(default=1, ge=1)
     browser_timeout_s: float = Field(default=30, gt=0)
 
+    # Polite-by-default crawling. Set false only when the operator has
+    # explicit permission or the site's robots.txt is broken beyond use.
+    respect_robots: bool = True
+
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)

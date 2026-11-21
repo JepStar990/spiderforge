@@ -67,6 +67,20 @@ an `int` field).
 `required: true` fields gate storage: batches with missing required fields
 are **quarantined**. `is_business_key: true` marks dedupe keys.
 
+## robots.txt
+
+Crawling is polite by default: the worker fetches `robots.txt` once per
+origin (cached for an hour), matches the site's declared `user_agent`
+(falling back to `SpiderforgeBot`), and skips disallowed paths with a
+`spiderforge_robots_skips_total` metric and a log line. Skipped URLs stay
+on their normal crawl interval so rule changes are picked up. If the
+robots.txt itself is unreachable with a server error, fetching fails
+closed (the site is treated as disallowed) until the cache entry expires;
+a 4xx means no rules.
+
+Set `respect_robots: false` only when you have explicit permission or the
+site's robots.txt is unusable.
+
 ## Rate limits — stay polite
 
 ```yaml

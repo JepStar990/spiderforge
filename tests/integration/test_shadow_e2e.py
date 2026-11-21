@@ -12,6 +12,7 @@ from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
 from spiderforge.extraction.shadow import ShadowRunner
 from spiderforge.http import StaticFetcher
 from spiderforge.http.ratelimit import build_limiter
+from spiderforge.http.robots import RobotsCache
 from spiderforge.pipeline import CrawlWorker
 from spiderforge.pipeline.stages import ExtractValidateStoreStage
 from spiderforge.queue import MemoryQueue
@@ -60,12 +61,14 @@ def build_worker(repository, registry, http_client, pool: BrowserPool, min_shado
     shadow = ShadowRunner(engine, repository, min_batches=min_shadow_batches)
     stage = ExtractValidateStoreStage(repository, engine, validator, gate, shadow)
     queue = MemoryQueue()
+    robots = RobotsCache(http_client)
     worker = CrawlWorker(
         queue,
         repository,
         limiter,
         registry,
         static,
+        robots,
         browser_fetcher=browser,
         content_stage=stage,
         concurrency=1,
