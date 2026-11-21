@@ -27,12 +27,11 @@ fields:
       - kind: jsonld
         selector: "offers.price | [0]"
         transforms:
-          - name: price_to_cents
+          - name: strip
       - kind: css
         selector: ".price"
         transforms:
           - name: strip
-          - name: price_to_cents
 """
 
 
@@ -48,7 +47,7 @@ class TestLoadSiteConfig:
         cfg = load_site_config(site_file)
         assert cfg.slug == "acme"
         assert cfg.version == 2
-        assert cfg.fields[0].strategies[0].transforms[0].name.value == "price_to_cents"
+        assert cfg.fields[0].strategies[0].transforms[0].name.value == "strip"
 
     def test_missing_file(self, tmp_path) -> None:
         with pytest.raises(ConfigError, match="cannot read"):
