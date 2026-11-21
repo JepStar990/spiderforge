@@ -48,6 +48,12 @@ FETCH_ERRORS = Counter(
     ["site", "type"],  # retryable_exhausted | permanent | network | timeout
 )
 
+ROBOTS_SKIPS = Counter(
+    "spiderforge_robots_skips_total",
+    "URLs skipped because robots.txt disallows them",
+    ["site"],
+)
+
 # --- rate limiting ---------------------------------------------------------- #
 
 CIRCUIT_BREAKER_STATE = Gauge(

@@ -12,6 +12,7 @@ from spiderforge.contracts.models import (
 )
 from spiderforge.http import StaticFetcher
 from spiderforge.http.ratelimit import build_limiter
+from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline import CrawlWorker
 from spiderforge.queue import MemoryQueue
@@ -51,8 +52,9 @@ def site_config(base_url: str, **overrides: object) -> SiteConfig:
 def make_worker(registry: SiteRegistry, repository, http_client, queue: MemoryQueue):
     limiter = build_limiter(registry.all())
     fetcher = StaticFetcher(http_client)
+    robots = RobotsCache(http_client)
     return CrawlWorker(
-        queue, repository, limiter, registry, fetcher, concurrency=1
+        queue, repository, limiter, registry, fetcher, robots, concurrency=1
     )
 
 

@@ -31,6 +31,7 @@ from spiderforge.contracts.models import (
     SiteConfig,
 )
 from spiderforge.http.retry import RetryPolicy
+from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline.scheduler import make_seed_due_at
@@ -51,6 +52,7 @@ class CrawlWorker:
         limiter: RateLimiter,
         registry: SiteRegistry,
         static_fetcher: Fetcher,
+        robots: RobotsCache,
         browser_fetcher: Fetcher | None = None,
         content_stage: ContentStage | None = None,
         concurrency: int = 4,
@@ -61,6 +63,7 @@ class CrawlWorker:
         self._limiter = limiter
         self._registry = registry
         self._static = static_fetcher
+        self._robots = robots
         self._browser = browser_fetcher
         self._content_stage = content_stage or self._persist_content_stage
         self._concurrency = concurrency
@@ -100,6 +103,13 @@ class CrawlWorker:
         state = await self._storage.get_state(job.url) or CrawlState(
             url=job.url, site_slug=job.site_slug
         )
+
+        if config.respect_robots and not await self._robots.allowed(
+            job.url, user_agent=config.user_agent
+        ):
+            await self._skip_disallowed(config, state)
+            return
+
         domain = urlparse(job.url).hostname or "unknown"
         policy = RetryPolicy(config.retry)
         fetcher = self._pick_fetcher(config)
@@ -198,6 +208,20 @@ class CrawlWorker:
     def _observe_fetch(site: str, status: int | None, latency_ms: float) -> None:
         metrics.HTTP_REQUESTS.labels(site=site, status=str(status or "error")).inc()
         metrics.FETCH_DURATION.labels(site=site).observe(latency_ms / 1000.0)
+
+    async def _skip_disallowed(self, config: SiteConfig, state: CrawlState) -> None:
+        """robots.txt says no: log + meter the skip and keep the URL scheduled.
+
+        Persisting a state row (discover jobs have none yet) keeps the URL on
+        its normal crawl interval instead of re-seeding it every scheduler
+        tick; robots.txt may change, so the path stays retriable.
+        """
+        metrics.ROBOTS_SKIPS.labels(config.slug).inc()
+        log.info("robots_skip", url=state.url)
+        state.state = CrawlStateEnum.ACTIVE
+        state.updated_at = datetime.now(UTC)
+        state.next_due_at = make_seed_due_at(config.crawl_interval_seconds)
+        await self._storage.upsert_state(state)
 
     async def _mark_dead(self, state: CrawlState, config: SiteConfig, reason: str) -> None:
         state.state = CrawlStateEnum.DEAD

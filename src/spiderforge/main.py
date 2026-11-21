@@ -158,6 +158,7 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.http.client import build_client
     from spiderforge.http.fetcher import StaticFetcher
     from spiderforge.http.ratelimit import build_limiter
+    from spiderforge.http.robots import RobotsCache
     from spiderforge.pipeline import CrawlWorker
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
     from spiderforge.queue.memory import MemoryQueue
@@ -182,6 +183,7 @@ def build_stack(settings: Settings) -> Stack:
     limiter = build_limiter(registry.all(), redis=redis)
     client = build_client(timeout_s=30.0)
     static_fetcher = StaticFetcher(client)
+    robots = RobotsCache(client)
 
     health = SelectorHealthTracker(storage)
     extractor = ExtractionEngine(health=health)
@@ -199,6 +201,7 @@ def build_stack(settings: Settings) -> Stack:
         limiter,
         registry,
         static_fetcher,
+        robots,
         browser_fetcher=browser_fetcher,
         content_stage=stage,
         concurrency=settings.worker_concurrency,

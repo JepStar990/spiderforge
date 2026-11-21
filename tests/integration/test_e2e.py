@@ -13,6 +13,7 @@ from spiderforge.contracts.models import CrawlJob
 from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
 from spiderforge.http import StaticFetcher
 from spiderforge.http.ratelimit import build_limiter
+from spiderforge.http.robots import RobotsCache
 from spiderforge.pipeline import CrawlWorker
 from spiderforge.pipeline.stages import ExtractValidateStoreStage
 from spiderforge.queue import MemoryQueue
@@ -73,12 +74,14 @@ def build_stack(repository, registry, http_client):
     gate = QuarantineGate(repository)
     stage = ExtractValidateStoreStage(repository, engine, validator, gate)
     queue = MemoryQueue()
+    robots = RobotsCache(http_client)
     worker = CrawlWorker(
         queue,
         repository,
         limiter,
         registry,
         fetcher,
+        robots,
         content_stage=stage,
         concurrency=1,
     )
