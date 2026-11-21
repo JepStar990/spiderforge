@@ -27,15 +27,35 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def business_key(payload: dict[str, Any], config: SiteConfig) -> str | None:
-    """Concatenated business-key fields, e.g. site-issued IDs."""
-    key_fields = [f.name for f in config.fields if f.is_business_key]
+def _concatenated_key(
+    payload: dict[str, Any], config: SiteConfig, *, stable: bool
+) -> str | None:
+    """Concatenated identity fields; None when any part is missing or empty."""
+    key_fields = [
+        f.name for f in config.fields if (f.is_stable_key if stable else f.is_business_key)
+    ]
     if not key_fields:
         return None
     parts = [str(payload.get(name, "")) for name in key_fields]
     if any(not p for p in parts):
         return None
     return "|".join(parts)
+
+
+def business_key(payload: dict[str, Any], config: SiteConfig) -> str | None:
+    """Concatenated business-key fields, e.g. site-issued IDs."""
+    return _concatenated_key(payload, config, stable=False)
+
+
+def stable_key(payload: dict[str, Any], config: SiteConfig) -> str | None:
+    """Entity identity that survives URL changes (re-slugged deals).
+
+    Built from the fields marked is_stable_key — e.g. a JSON-LD sku, or a
+    slug-minus-date extracted from the canonical URL. Grouping records by
+    stable_key gives cross-URL history (price over time) even when the
+    site re-slugs the same product daily.
+    """
+    return _concatenated_key(payload, config, stable=True)
 
 
 def build_records(
@@ -59,6 +79,7 @@ def build_records(
             field_sources=dict(item.field_sources),
             record_hash=canonical_hash(payload),
             business_key=business_key(payload, config),
+            stable_key=stable_key(payload, config),
         )
         records.append(record)
     return records

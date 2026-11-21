@@ -65,7 +65,42 @@ whose output the declared type cannot accept (for example `to_float` on
 an `int` field).
 
 `required: true` fields gate storage: batches with missing required fields
-are **quarantined**. `is_business_key: true` marks dedupe keys.
+are **quarantined**.
+
+## Entity identity
+
+Two optional per-field flags give records identity handles for queries.
+Both are stored as indexed columns and both have the same trade-off: the
+fields must be **stable site-issued identifiers** (sku, article number,
+slug) — never price, title, or anything that changes with the deal. A
+volatile key fragments identity across queries.
+
+- `is_business_key: true` — the record's business identity, stored on
+  `records.business_key`.
+- `is_stable_key: true` — the entity identity that **survives URL
+  changes**, stored on `records.stable_key`. Sites that re-slug the same
+  product daily (appending the date to the slug) create a new URL and a
+  new record every day; grouping by `stable_key` gives cross-URL history:
+
+  `SELECT * FROM records WHERE stable_key = '<slug>' ORDER BY fetched_at`
+
+  Use a JSON-LD sku when the site publishes one; otherwise extract the
+  stable part of the slug from the canonical URL:
+
+  ```yaml
+  - name: slug
+    type: str
+    required: false
+    default: ""
+    is_stable_key: true
+    strategies:
+      - kind: css
+        selector: 'meta[property="og:url"]'
+        attribute: content
+        transforms:
+          - name: regex_extract
+            args: ["([^/]+?)-[0-9]{8}(?:-[0-9]+)?$"]
+  ```
 
 ## robots.txt
 
