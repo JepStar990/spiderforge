@@ -53,6 +53,7 @@ class RecordRow(Base):
     field_sources: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     record_hash: Mapped[str] = mapped_column(String(64), unique=True)
     business_key: Mapped[str | None] = mapped_column(String(256), index=True)
+    stable_key: Mapped[str | None] = mapped_column(String(256), index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

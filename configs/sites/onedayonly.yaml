@@ -2,7 +2,7 @@
 # First pass: JSON-LD-first strategies; fallbacks are conservative.
 slug: onedayonly
 name: OneDayOnly
-version: 1
+version: 2  # 2: added slug field (is_stable_key for cross-day history)
 schema_version: 1
 
 base_url: https://www.onedayonly.co.za
@@ -370,6 +370,27 @@ fields:
         selector: "h1"
         transforms:
           - name: strip
+
+  # Product slug minus the daily date suffix: the same deal re-slugged
+  # tomorrow keeps this value, so records.stable_key groups its history.
+  - name: slug
+    type: str
+    required: false
+    default: ""
+    is_stable_key: true
+    strategies:
+      - kind: css
+        selector: 'meta[property="og:url"]'
+        attribute: content
+        transforms:
+          - name: regex_extract
+            args: ["([^/]+?)-[0-9]{8}(?:-[0-9]+)?$"]
+      - kind: css
+        selector: 'link[rel="canonical"]'
+        attribute: href
+        transforms:
+          - name: regex_extract
+            args: ["([^/]+?)-[0-9]{8}(?:-[0-9]+)?$"]
 
   - name: price_cents
     type: price_cents

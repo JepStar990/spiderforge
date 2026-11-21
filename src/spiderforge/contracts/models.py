@@ -125,6 +125,9 @@ class FieldSpec(BaseModel):
     type: FieldType
     required: bool = True
     is_business_key: bool = False  # business keys participate in dedupe
+    # Entity identity across URLs (sku, slug-minus-date). Stored on records
+    # as stable_key so history queries can group re-slugged pages.
+    is_stable_key: bool = False
     default: Any | None = None  # used when a non-required field cannot be extracted
     strategies: list[SelectorStrategy] = Field(min_length=1)
     description: str = ""
@@ -346,6 +349,9 @@ class ScrapedRecord(BaseModel):
     field_sources: dict[str, str] = Field(default_factory=dict)
     record_hash: str  # sha256 of canonical payload — content dedupe
     business_key: str | None = None
+    # Entity identity that survives URL changes (daily re-slugged deals):
+    # the query handle for cross-URL history, e.g. price over time.
+    stable_key: str | None = None
 
 
 class FieldIssue(BaseModel):

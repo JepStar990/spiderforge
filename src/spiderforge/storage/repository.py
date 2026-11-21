@@ -115,6 +115,7 @@ class PostgresRepository:
                         "field_sources": r.field_sources,
                         "record_hash": r.record_hash,
                         "business_key": r.business_key,
+                        "stable_key": r.stable_key,
                     }
                     for r in records
                 ]

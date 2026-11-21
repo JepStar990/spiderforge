@@ -118,6 +118,18 @@ class TestFieldSpec:
         assert spec.is_business_key
         assert spec.type == FieldType.INT
 
+    def test_stable_key_field(self) -> None:
+        spec = FieldSpec.model_validate(
+            {
+                "name": "slug",
+                "type": "str",
+                "is_stable_key": True,
+                "strategies": [{"kind": "css", "selector": "meta[property='og:url']"}],
+            }
+        )
+        assert spec.is_stable_key
+        assert not spec.is_business_key
+
     def test_default_value_allowed_for_non_required(self) -> None:
         spec = FieldSpec.model_validate(
             {
