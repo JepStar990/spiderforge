@@ -16,6 +16,47 @@ levers below are for headroom, bursts, and redundancy.
 | Worker count | N × `spiderforge run-worker` processes | horizontal scale |
 | DB | same Postgres; batch flush already at insertmanyvalues | 12 req/s is trivial; 10M/day wants a bigger instance |
 
+## Real-world throughput: why live crawls are far slower
+
+The harness numbers above are the pipeline's ceiling against a localhost
+fixture with a 100 req/s bucket and millisecond responses. A polite live
+crawl is deliberately capped in two layers, and either one shows up as
+throughput far below the harness:
+
+1. **Token bucket** — `rate_limit.bucket.rate` is the hard per-domain
+   ceiling. A site configured for 2 req/s can never do more than ~2 urls/s.
+2. **AIMD concurrency** — every `window_requests` (20) outcomes, the
+   limiter compares the window's p99 latency against
+   `aimd.latency_p99_ms` (default 3000ms) and the error ratio against
+   `aimd.error_ratio_threshold`. Either trigger halves the concurrency
+   (never below 1); a clean window adds `additive_step` (never above
+   `max_concurrency`).
+
+Steady-state throughput is roughly:
+
+```
+urls/s ≈ min(bucket.rate, AIMD capacity / page latency)
+```
+
+A slow target with ~2s pages pins AIMD at 1 concurrent job even though
+the bucket allows 2 req/s — that is the observed ~0.5 req/s on a 343-page
+live crawl, and it is the system working as designed (polite and
+self-throttling), not a bug.
+
+## Mapping symptoms to levers
+
+| Symptom | Lever | Effect |
+|---|---|---|
+| Flat at exactly the bucket rate | `rate_limit.bucket.rate` / `burst` | raise only with the site's permission |
+| Flat far below the bucket rate; `spiderforge_aimd_capacity` is 1 | `aimd.latency_p99_ms` | slow-but-stable pages otherwise keep halving capacity; raising lets concurrency grow |
+| Capacity grows but never reaches your target | `aimd.max_concurrency` | the AIMD ceiling (default 10) |
+| Capacity flips rapidly around slow pages | `aimd.window_requests` | more outcomes per decision = steadier; fewer = more reactive |
+| Target healthy, bucket high, capacity at max — still slow | `SPIDERFORGE_WORKER_CONCURRENCY` | more parallel jobs per process |
+
+Watch `spiderforge_aimd_capacity`, `spiderforge_token_bucket_wait_seconds`,
+and `spiderforge_fetch_duration_seconds` in Grafana: the limiter metrics
+say exactly which lever binds.
+
 ## Distributed mode
 
 ```bash
