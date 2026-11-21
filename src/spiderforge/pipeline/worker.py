@@ -34,6 +34,7 @@ from spiderforge.http.retry import RetryPolicy
 from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
+from spiderforge.pipeline.discovery import LinkDiscovery
 from spiderforge.pipeline.scheduler import make_seed_due_at
 from spiderforge.ports import Fetcher, QueueBackend, RateLimiter, StorageRepository
 
@@ -55,6 +56,7 @@ class CrawlWorker:
         robots: RobotsCache,
         browser_fetcher: Fetcher | None = None,
         content_stage: ContentStage | None = None,
+        discovery: LinkDiscovery | None = None,
         concurrency: int = 4,
         storage_backoff_s: float = 5.0,
     ) -> None:
@@ -66,6 +68,7 @@ class CrawlWorker:
         self._robots = robots
         self._browser = browser_fetcher
         self._content_stage = content_stage or self._persist_content_stage
+        self._discovery = discovery
         self._concurrency = concurrency
         self._storage_backoff_s = storage_backoff_s
 
@@ -166,6 +169,11 @@ class CrawlWorker:
 
         # Content changed (or first fetch): hand to the content stage.
         await self._content_stage(result, config, state)
+
+        # Optional link discovery: follow unseen links found on the page.
+        # New jobs inherit the site's rate limit when they are fetched.
+        if self._discovery is not None:
+            await self._discovery.discover(result, config)
 
     # ------------------------------------------------------------ stages
 

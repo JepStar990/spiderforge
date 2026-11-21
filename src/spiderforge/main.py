@@ -160,6 +160,7 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.http.ratelimit import build_limiter
     from spiderforge.http.robots import RobotsCache
     from spiderforge.pipeline import CrawlWorker
+    from spiderforge.pipeline.discovery import LinkDiscovery
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
     from spiderforge.queue.memory import MemoryQueue
     from spiderforge.storage import PostgresRepository
@@ -195,6 +196,7 @@ def build_stack(settings: Settings) -> Stack:
     browser_pool = BrowserPool(budget=settings.browser_budget_total)
     browser_fetcher = PlaywrightFetcher(browser_pool)
 
+    discovery = LinkDiscovery(storage, queue)
     worker = CrawlWorker(
         queue,
         storage,
@@ -204,6 +206,7 @@ def build_stack(settings: Settings) -> Stack:
         robots,
         browser_fetcher=browser_fetcher,
         content_stage=stage,
+        discovery=discovery,
         concurrency=settings.worker_concurrency,
     )
     return Stack(

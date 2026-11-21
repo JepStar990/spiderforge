@@ -67,6 +67,26 @@ an `int` field).
 `required: true` fields gate storage: batches with missing required fields
 are **quarantined**.
 
+## Link discovery (optional frontier)
+
+By default only the URLs in `urls:` (and `sitemap_urls:`) are crawled.
+Sites whose content pages are not enumerated anywhere can opt into link
+following: every crawled page is scanned for links, and matching,
+never-seen URLs are enqueued as discover jobs — fetched under the same
+per-site rate limit as everything else.
+
+```yaml
+discovery:
+  link_selector: "a[href]"          # default
+  allow: ["*/products/*"]           # fnmatch globs; at least one must match
+  deny: ["*/cart*", "*/checkout*"]  # deny wins
+  max_new_urls_per_page: 50         # default; per-page cap on new URLs
+```
+
+Only same-site http(s) links are considered (fragments are stripped), and
+links already in `crawl_state` are never re-enqueued. Leave `discovery:`
+absent to keep exact-config crawling.
+
 ## Entity identity
 
 Two optional per-field flags give records identity handles for queries.
