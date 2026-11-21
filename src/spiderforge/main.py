@@ -8,11 +8,12 @@ silently.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import httpx
 from redis.asyncio import Redis
@@ -89,6 +90,62 @@ def cmd_validate_config(args: argparse.Namespace) -> None:
               f"{len(config.urls)} urls  js={config.requires_js}")
     if total:
         _fail(f"{total} semantic lint issue(s) across site configs")
+
+
+class _CrawlStateResetter(Protocol):
+    """The storage surface reset-crawl needs (keeps the flow testable)."""
+
+    async def count_crawl_state(self, site_slug: str) -> int: ...
+    async def clear_crawl_state(self, site_slug: str) -> int: ...
+
+
+async def _reset_crawl(
+    storage: _CrawlStateResetter,
+    site_slug: str,
+    *,
+    assume_yes: bool,
+) -> None:
+    """Clear one site's crawl state after a confirmation prompt."""
+    count = await storage.count_crawl_state(site_slug)
+    if count == 0:
+        print(f"reset-crawl: no crawl state for site {site_slug!r}; nothing to do")
+        return
+    if not assume_yes:
+        answer = await asyncio.to_thread(
+            input,
+            f"clear crawl state for site {site_slug!r} ({count} URL(s)) "
+            "and force a full re-crawl? [y/N] ",
+        )
+        if answer.strip().lower() not in ("y", "yes"):
+            print("reset-crawl: aborted")
+            return
+    cleared = await storage.clear_crawl_state(site_slug)
+    print(
+        f"reset-crawl: cleared {cleared} crawl state row(s) for site {site_slug!r}; "
+        "the next scheduler tick seeds a full re-crawl"
+    )
+
+
+def cmd_reset_crawl(args: argparse.Namespace) -> None:
+    """CLI entrypoint: clear crawl_state for a site to force a full re-crawl."""
+    from spiderforge.config.registry import SiteRegistry
+    from spiderforge.storage import PostgresRepository
+    from spiderforge.storage.db import build_engine, build_session_factory
+
+    settings = Settings(config_dir=args.config_dir) if args.config_dir else Settings()
+    registry = SiteRegistry(settings.resolved_config_dir)
+    if args.site not in registry.all():
+        _fail(f"unknown site slug {args.site!r}: not in {settings.resolved_config_dir}")
+    engine = build_engine(settings.database_url)
+    storage = PostgresRepository(build_session_factory(engine))
+
+    async def run() -> None:
+        try:
+            await _reset_crawl(storage, args.site, assume_yes=args.yes)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 def build_stack(settings: Settings) -> Stack:
@@ -259,6 +316,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("validate-config", help="strictly validate site configs")
     p.add_argument("--config", help="validate a single site YAML file")
     p.set_defaults(func=cmd_validate_config)
+
+    p = sub.add_parser(
+        "reset-crawl", help="clear crawl state for a site (forces a full re-crawl)"
+    )
+    p.add_argument("--site", required=True, help="site slug to reset")
+    p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    p.set_defaults(func=cmd_reset_crawl)
 
     sub.add_parser("run-worker", help="run the crawl worker").set_defaults(func=cmd_run_worker)
     sub.add_parser(
