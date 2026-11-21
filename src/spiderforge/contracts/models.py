@@ -201,6 +201,27 @@ class ItemsConfig(BaseModel):
     selector: str | None = None  # required unless kind == SINGLE
 
 
+class DiscoveryConfig(BaseModel):
+    """Optional link discovery: follow links found on crawled pages.
+
+    Absent by default — sites are crawled exactly as configured. When
+    present, every crawled page is scanned with ``link_selector`` and
+    matching unseen links are enqueued as discover jobs (same site rate
+    limit applies when they are fetched).
+    """
+
+    model_config = _CONFIG
+
+    # CSS selector for the <a> elements to consider (href read directly).
+    link_selector: str = "a[href]"
+    # fnmatch-style globs against the absolute URL (after fragment strip).
+    # A link is followed when it matches at least one allow and no deny.
+    allow: list[str] = Field(default_factory=lambda: ["*"])
+    deny: list[str] = Field(default_factory=list)
+    # Per-page cap: never enqueue more than this many NEW urls from one page.
+    max_new_urls_per_page: int = Field(default=50, ge=0)
+
+
 class ValidationConfig(BaseModel):
     """Thresholds that decide store vs quarantine and alert firing."""
 
@@ -243,6 +264,7 @@ class SiteConfig(BaseModel):
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
     parser_plugin: str | None = None  # exotic sites only — keep core untouched
+    discovery: DiscoveryConfig | None = None  # link following, off by default
 
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)

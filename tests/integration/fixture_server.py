@@ -36,6 +36,7 @@ class FixtureServer:
     def __init__(self) -> None:
         self.app = web.Application()
         self.app.router.add_get("/page/hello", self._hello)
+        self.app.router.add_get("/page/links", self._links)
         self.app.router.add_get("/page/mutable", self._mutable)
         self.app.router.add_get("/page/broken", self._broken)
         self.app.router.add_get("/page/js", self._js)
@@ -95,6 +96,17 @@ class FixtureServer:
 
     async def _hello(self, request: web.Request) -> web.Response:
         return self._page(request, "Hello World", "First article body.", "a-1")
+
+    async def _links(self, request: web.Request) -> web.Response:
+        html = (
+            "<html><body>"
+            '<a href="/page/hello">hello</a>'
+            '<a href="/page/hello">duplicate</a>'
+            '<a href="https://offsite.example.com/x">off-site</a>'
+            '<a href="/missing">missing</a>'
+            "</body></html>"
+        )
+        return web.Response(body=html, content_type="text/html")
 
     async def _broken(self, request: web.Request) -> web.Response:
         """A page whose redesign broke every selector in the old config."""

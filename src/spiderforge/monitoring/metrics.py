@@ -54,6 +54,12 @@ ROBOTS_SKIPS = Counter(
     ["site"],
 )
 
+DISCOVERED_LINKS = Counter(
+    "spiderforge_discovered_links_total",
+    "New URLs enqueued by link discovery",
+    ["site"],
+)
+
 # --- rate limiting ---------------------------------------------------------- #
 
 CIRCUIT_BREAKER_STATE = Gauge(
