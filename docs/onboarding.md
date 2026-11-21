@@ -38,6 +38,17 @@ Overview dashboard. Prometheus: http://localhost:9090.
    seeds the URLs automatically. Records land in `records`, bad data in
    `quarantine`.
 
+After deleting rows (or changing selectors) you may want an immediate
+re-crawl instead of waiting for the crawl interval:
+
+```bash
+uv run spiderforge reset-crawl --site <slug> --yes
+```
+
+This clears the site's `crawl_state`, so the next scheduler tick seeds a
+full re-crawl of every configured URL. Without `--yes` it prompts with
+the number of URLs affected before clearing.
+
 ## Hour 3 — the architecture in one page
 
 Read `docs/architecture.md` (the state machine diagram is the core).
@@ -71,5 +82,6 @@ onboarding doc). Then read `docs/scaling.md` for the 1M URLs/day runbook.
 | "Why was this batch not stored?" | `quarantine` table + validation report |
 | "Which selector produced this field?" | `records.field_sources` |
 | "Did the site change?" | Grafana selector-failure panel, `SelectorUnhealthy` |
+| "How do I re-crawl a site now?" | `spiderforge reset-crawl --site <slug> --yes` |
 | "Why is a domain slow?" | AIMD capacity + token-bucket wait metrics |
 | "How do we scale?" | `SPIDERFORGE_QUEUE_BACKEND=arq` + N workers (docs/scaling.md) |

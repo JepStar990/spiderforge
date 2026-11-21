@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Numeric, func, select
+from sqlalchemy import Numeric, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -225,6 +225,32 @@ class PostgresRepository:
         # Dedupe is enforced by the unique record_hash index at write time;
         # explicit duplicates are counted via the quarantine/duplicate path.
         return None
+
+    async def count_crawl_state(self, site_slug: str) -> int:
+        """Number of crawl_state rows for a site — shown before a reset."""
+        async with self._sessions() as session:
+            count = await session.scalar(
+                select(func.count())
+                .select_from(CrawlStateRow)
+                .where(CrawlStateRow.site_slug == site_slug)
+            )
+            return int(count or 0)
+
+    async def clear_crawl_state(self, site_slug: str) -> int:
+        """Delete every crawl_state row for a site; returns the count deleted.
+
+        Dropping the rows also drops their etags and due dates, so the next
+        scheduler tick seeds the configured URLs as discover jobs — a full
+        re-crawl, not an incremental refresh.
+        """
+        async with self._sessions() as session:
+            result = await session.execute(
+                delete(CrawlStateRow)
+                .where(CrawlStateRow.site_slug == site_slug)
+                .returning(CrawlStateRow.url)
+            )
+            await session.commit()
+            return len(result.scalars().all())
 
     async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
         async with self._sessions() as session:
