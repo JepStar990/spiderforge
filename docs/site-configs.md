@@ -56,6 +56,14 @@ to_int, to_float, to_bool, price_to_cents, iso_date, split_first,
 regex_extract`. A coercion failure counts as a strategy failure (selector
 health), never a silent default.
 
+`validate-config` also lints known-bad transform/type combinations: pairs
+where the type coercion re-interprets the transform's output fail
+validation. For example, a `price_to_cents` transform on a `price_cents`
+field multiplies by 100 twice and stores prices 100x too high — declare
+the type alone, never the transform. The same applies to any transform
+whose output the declared type cannot accept (for example `to_float` on
+an `int` field).
+
 `required: true` fields gate storage: batches with missing required fields
 are **quarantined**. `is_business_key: true` marks dedupe keys.
 

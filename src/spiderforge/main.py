@@ -18,8 +18,9 @@ import httpx
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from spiderforge.config import Settings, load_all_sites, load_site_config
+from spiderforge.config import Settings, lint_site_config, load_all_sites, load_site_config
 from spiderforge.contracts.errors import ConfigError, SpiderforgeError
+from spiderforge.contracts.models import SiteConfig
 
 if TYPE_CHECKING:
     from spiderforge.browser.pool import BrowserPool
@@ -50,10 +51,26 @@ class Stack:
     browser_pool: BrowserPool
 
 
+def _report_lint_issues(label: str, config: SiteConfig) -> int:
+    """Print every semantic lint finding for one config; return the count."""
+    issues = lint_site_config(config)
+    for issue in issues:
+        print(
+            f"FAIL {label}: field {issue.field!r} strategy {issue.strategy_index}: "
+            f"transform {issue.transform.value!r} on type {issue.field_type.value!r}: "
+            f"{issue.problem}",
+            file=sys.stderr,
+        )
+    return len(issues)
+
+
 def cmd_validate_config(args: argparse.Namespace) -> None:
     if args.config:
         path = Path(args.config)
         config = load_site_config(path)
+        count = _report_lint_issues(path.name, config)
+        if count:
+            _fail(f"{path.name}: {count} semantic lint issue(s)")
         print(f"OK   {path.name}: site {config.slug!r} v{config.version} "
               f"({len(config.fields)} fields, js={config.requires_js})")
         return
@@ -62,9 +79,16 @@ def cmd_validate_config(args: argparse.Namespace) -> None:
     sites = load_all_sites(settings.resolved_config_dir)
     if not sites:
         _fail(f"no site configs found in {settings.resolved_config_dir}")
+    total = 0
     for slug, config in sites.items():
+        count = _report_lint_issues(slug, config)
+        total += count
+        if count:
+            continue
         print(f"OK   {slug:<24} v{config.version}  {len(config.fields)} fields "
               f"{len(config.urls)} urls  js={config.requires_js}")
+    if total:
+        _fail(f"{total} semantic lint issue(s) across site configs")
 
 
 def build_stack(settings: Settings) -> Stack:
