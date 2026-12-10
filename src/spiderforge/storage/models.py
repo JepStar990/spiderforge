@@ -10,9 +10,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# JSONB on Postgres, generic JSON on SQLite — the same mapped column
+# serves both backends with zero dialect branches in the models.
+JsonDict = JSONB().with_variant(JSON(), "sqlite")
 
 
 class Base(DeclarativeBase):
@@ -49,8 +53,8 @@ class RecordRow(Base):
     site_slug: Mapped[str] = mapped_column(String(64), index=True)
     url: Mapped[str] = mapped_column(String(2048), index=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    field_sources: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    payload: Mapped[dict[str, Any]] = mapped_column(JsonDict)
+    field_sources: Mapped[dict[str, Any]] = mapped_column(JsonDict, default=dict)
     record_hash: Mapped[str] = mapped_column(String(64), unique=True)
     business_key: Mapped[str | None] = mapped_column(String(256), index=True)
     stable_key: Mapped[str | None] = mapped_column(String(256), index=True)
@@ -67,8 +71,8 @@ class QuarantineRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     site_slug: Mapped[str] = mapped_column(String(64), index=True)
     url: Mapped[str] = mapped_column(String(2048), index=True)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    issues: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    payload: Mapped[dict[str, Any]] = mapped_column(JsonDict)
+    issues: Mapped[dict[str, Any]] = mapped_column(JsonDict, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -108,8 +112,8 @@ class SiteMetaRow(Base):
     site_slug: Mapped[str] = mapped_column(String(64), primary_key=True)
     schema_fingerprint: Mapped[str] = mapped_column(String(128))
     config_version: Mapped[int] = mapped_column(Integer, default=1)
-    active_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    shadow_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    active_config: Mapped[dict[str, Any] | None] = mapped_column(JsonDict)
+    shadow_stats: Mapped[dict[str, Any] | None] = mapped_column(JsonDict)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
     )

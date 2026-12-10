@@ -10,6 +10,7 @@ Each check exercises the REAL stack (fixture target + Postgres + Redis):
   (d) >=90% coverage on extraction + validation (enforced gate)
   (e) graceful recovery from storage outage and target 503 storms
   (f) new-engineer onboarding material exists and the quickstart works
+  (g) the same one-site smoke test runs on SQLite alone — no Postgres
 
 Exits non-zero if any check fails.
 """
@@ -302,6 +303,39 @@ def check_d() -> None:
     report("(d) >=90% coverage on extraction+validation", ok, tail[:120])
 
 
+async def check_g(fixture_server) -> None:
+    """(g) One-site smoke test on the SQLite backend — no Postgres needed."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        content = SITE_YAML.replace("{version}", "1").replace("{base}", fixture_server.base_url)
+        make_registry(tmp, content)
+        from spiderforge.config.settings import Settings
+
+        settings = Settings(
+            config_dir=tmp,
+            database_url=f"sqlite+aiosqlite:///{tmp / 'litmus-sqlite.db'}",
+        )
+        stack = build_stack(settings)
+        from sqlalchemy import select
+
+        from spiderforge.contracts.models import CrawlJob
+        from spiderforge.storage.models import RecordRow
+
+        await stack.worker.process(
+            CrawlJob(site_slug="litmus-site", url=f"{fixture_server.base_url}/page/hello")
+        )
+        async with stack.storage._sessions() as session:
+            rows = (await session.execute(select(RecordRow))).scalars().all()
+        await stack.client.aclose()
+        await stack.engine.dispose()
+        ok = len(rows) == 1 and rows[0].payload["title"] == "Hello World"
+        report(
+            "(g) one-site smoke on SQLite (no Postgres)",
+            ok,
+            f"{len(rows)} record(s) stored, backend=sqlite",
+        )
+
+
 def check_f() -> None:
     """(f) Onboarding material + quickstart commands work."""
     docs = Path(__file__).resolve().parent.parent / "docs"
@@ -324,6 +358,7 @@ async def main() -> None:
         await check_b(server)
         check_d()
         check_f()
+        await check_g(server)
     finally:
         await server.stop()
 

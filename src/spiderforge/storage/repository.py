@@ -1,4 +1,10 @@
-"""PostgreSQL repository — the concrete StorageRepository.
+"""The portable SQL repository — one implementation behind both backends.
+
+``PostgresRepository`` and ``SQLiteRepository`` share this code; the only
+dialect-specific behavior is the INSERT ... ON CONFLICT construct (both
+dialects support the same upsert syntax, but each has its own SQLAlchemy
+construct) and the JSON existence test (the ``?`` operator on Postgres,
+``IS NOT NULL`` on SQLite). Everything else is portable SQL.
 
 Atomicity rules:
 - ``save_records`` writes records + updated crawl state in ONE transaction.
@@ -8,12 +14,17 @@ Atomicity rules:
 
 from __future__ import annotations
 
+import statistics
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import Numeric, delete, func, select
+from sqlalchemy import ColumnElement, Numeric, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.dml import Insert
 
+from spiderforge.contracts.errors import StorageError
 from spiderforge.contracts.models import (
     CrawlState,
     CrawlStateEnum,
@@ -60,9 +71,56 @@ def _row_to_state(row: CrawlStateRow) -> CrawlState:
     )
 
 
-class PostgresRepository:
+def _state_values(row: CrawlStateRow) -> dict[str, object]:
+    """The crawl_state column set, shared by the two upsert call sites."""
+    return {
+        "url": row.url,
+        "site_slug": row.site_slug,
+        "state": row.state,
+        "etag": row.etag,
+        "last_modified": row.last_modified,
+        "content_hash": row.content_hash,
+        "updated_at": row.updated_at,
+        "last_error": row.last_error,
+        "error_count": row.error_count,
+        "next_due_at": row.next_due_at,
+    }
+
+
+class SqlRepository:
+    """All persistence. One transaction per atomic unit of work."""
+
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = session_factory
+        # The dialect is read off the bound engine: Postgres and SQLite
+        # share this implementation, anything else is rejected loudly.
+        bind = session_factory.kw.get("bind")
+        dialect = getattr(getattr(bind, "dialect", None), "name", None)
+        # pg_insert / sqlite_insert share the core Insert API but live in
+        # different dialect modules with incompatible signatures.
+        self._insert: Any
+        if dialect == "postgresql":
+            self._insert = pg_insert
+        elif dialect == "sqlite":
+            self._insert = sqlite_insert
+        else:
+            raise StorageError(
+                f"unsupported storage backend: {dialect!r} "
+                "(expected postgresql or sqlite)"
+            )
+        self._is_postgres = dialect == "postgresql"
+
+    def _payload_has_key(self, field: str) -> ColumnElement[bool]:
+        """JSON key-existence test: ``?`` on Postgres, IS NOT NULL on SQLite.
+
+        (Both casts: the with_variant column type reports ``Any`` here,
+        but both expressions are well-typed boolean predicates.)
+        """
+        if self._is_postgres:
+            return cast(ColumnElement[bool], RecordRow.payload.has_key(field))
+        return cast(ColumnElement[bool], RecordRow.payload[field].is_not(None))
+
+    # ------------------------------------------------------------ state
 
     async def get_state(self, url: str) -> CrawlState | None:
         async with self._sessions() as session:
@@ -72,40 +130,65 @@ class PostgresRepository:
     async def upsert_state(self, state: CrawlState) -> None:
         row = _state_to_row(state)
         async with self._sessions() as session:
-            stmt = (
-                pg_insert(CrawlStateRow)
-                .values(
-                    url=row.url,
-                    site_slug=row.site_slug,
-                    state=row.state,
-                    etag=row.etag,
-                    last_modified=row.last_modified,
-                    content_hash=row.content_hash,
-                    updated_at=row.updated_at,
-                    last_error=row.last_error,
-                    error_count=row.error_count,
-                    next_due_at=row.next_due_at,
-                )
-                .on_conflict_do_update(
-                    index_elements=["url"],
-                    set_={
-                        "state": row.state,
-                        "etag": row.etag,
-                        "last_modified": row.last_modified,
-                        "content_hash": row.content_hash,
-                        "updated_at": row.updated_at,
-                        "last_error": row.last_error,
-                        "error_count": row.error_count,
-                        "next_due_at": row.next_due_at,
-                    },
-                )
-            )
-            await session.execute(stmt)
+            await session.execute(self._state_upsert_stmt(row))
             await session.commit()
+
+    async def count_crawl_state(self, site_slug: str) -> int:
+        """Number of crawl_state rows for a site — shown before a reset."""
+        async with self._sessions() as session:
+            count = await session.scalar(
+                select(func.count())
+                .select_from(CrawlStateRow)
+                .where(CrawlStateRow.site_slug == site_slug)
+            )
+            return int(count or 0)
+
+    async def clear_crawl_state(self, site_slug: str) -> int:
+        """Delete every crawl_state row for a site; returns the count deleted.
+
+        Dropping the rows also drops their etags and due dates, so the next
+        scheduler tick seeds the configured URLs as discover jobs — a full
+        re-crawl, not an incremental refresh.
+        """
+        count = await self.count_crawl_state(site_slug)
+        if count:
+            async with self._sessions() as session:
+                await session.execute(
+                    delete(CrawlStateRow).where(CrawlStateRow.site_slug == site_slug)
+                )
+                await session.commit()
+        return count
+
+    async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
+        async with self._sessions() as session:
+            rows = (
+                await session.execute(
+                    select(CrawlStateRow)
+                    .where(
+                        CrawlStateRow.site_slug == site_slug,
+                        CrawlStateRow.state == "active",
+                        CrawlStateRow.next_due_at <= now,
+                    )
+                    .order_by(CrawlStateRow.next_due_at)
+                    .limit(limit)
+                )
+            ).scalars()
+            return [_row_to_state(row) for row in rows]
+
+    def _state_upsert_stmt(self, row: CrawlStateRow) -> Insert:
+        values = _state_values(row)
+        return cast(
+            Insert,
+            self._insert(CrawlStateRow)
+            .values(**values)
+            .on_conflict_do_update(index_elements=["url"], set_=values),
+        )
+
+    # ------------------------------------------------------------ records
 
     async def save_records(self, records: list[ScrapedRecord], state: CrawlState) -> None:
         async with self._sessions() as session:
-            stmt = pg_insert(RecordRow).values(
+            stmt = self._insert(RecordRow).values(
                 [
                     {
                         "site_slug": r.site_slug,
@@ -123,36 +206,7 @@ class PostgresRepository:
             await session.execute(
                 stmt.on_conflict_do_nothing(index_elements=["record_hash"])
             )
-            row = _state_to_row(state)
-            upsert = (
-                pg_insert(CrawlStateRow)
-                .values(
-                    url=row.url,
-                    site_slug=row.site_slug,
-                    state=row.state,
-                    etag=row.etag,
-                    last_modified=row.last_modified,
-                    content_hash=row.content_hash,
-                    updated_at=row.updated_at,
-                    last_error=row.last_error,
-                    error_count=row.error_count,
-                    next_due_at=row.next_due_at,
-                )
-                .on_conflict_do_update(
-                    index_elements=["url"],
-                    set_={
-                        "state": row.state,
-                        "etag": row.etag,
-                        "last_modified": row.last_modified,
-                        "content_hash": row.content_hash,
-                        "updated_at": row.updated_at,
-                        "last_error": row.last_error,
-                        "error_count": row.error_count,
-                        "next_due_at": row.next_due_at,
-                    },
-                )
-            )
-            await session.execute(upsert)
+            await session.execute(self._state_upsert_stmt(_state_to_row(state)))
             await session.commit()
 
     async def quarantine(
@@ -217,7 +271,7 @@ class PostgresRepository:
                 .where(
                     RecordRow.site_slug == site_slug,
                     RecordRow.created_at >= cutoff,
-                    RecordRow.payload.has_key(field),
+                    self._payload_has_key(field),
                 )
             )
             return (int(non_missing or 0), int(total or 0))
@@ -226,48 +280,6 @@ class PostgresRepository:
         # Dedupe is enforced by the unique record_hash index at write time;
         # explicit duplicates are counted via the quarantine/duplicate path.
         return None
-
-    async def count_crawl_state(self, site_slug: str) -> int:
-        """Number of crawl_state rows for a site — shown before a reset."""
-        async with self._sessions() as session:
-            count = await session.scalar(
-                select(func.count())
-                .select_from(CrawlStateRow)
-                .where(CrawlStateRow.site_slug == site_slug)
-            )
-            return int(count or 0)
-
-    async def clear_crawl_state(self, site_slug: str) -> int:
-        """Delete every crawl_state row for a site; returns the count deleted.
-
-        Dropping the rows also drops their etags and due dates, so the next
-        scheduler tick seeds the configured URLs as discover jobs — a full
-        re-crawl, not an incremental refresh.
-        """
-        async with self._sessions() as session:
-            result = await session.execute(
-                delete(CrawlStateRow)
-                .where(CrawlStateRow.site_slug == site_slug)
-                .returning(CrawlStateRow.url)
-            )
-            await session.commit()
-            return len(result.scalars().all())
-
-    async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
-        async with self._sessions() as session:
-            rows = (
-                await session.execute(
-                    select(CrawlStateRow)
-                    .where(
-                        CrawlStateRow.site_slug == site_slug,
-                        CrawlStateRow.state == "active",
-                        CrawlStateRow.next_due_at <= now,
-                    )
-                    .order_by(CrawlStateRow.next_due_at)
-                    .limit(limit)
-                )
-            ).scalars()
-            return [_row_to_state(row) for row in rows]
 
     async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
         async with self._sessions() as session:
@@ -285,16 +297,35 @@ class PostgresRepository:
         """(mean, stddev, count) of a numeric field over the last 24h."""
         cutoff = datetime.now(UTC) - timedelta(hours=24)
         async with self._sessions() as session:
+            if not self._is_postgres:
+                # SQLite has no stddev aggregate — the values are small in
+                # this backend, so the deviation is computed in Python.
+                values = (
+                    await session.execute(
+                        select(RecordRow.payload[field].as_string()).where(
+                            RecordRow.site_slug == site_slug,
+                            RecordRow.created_at >= cutoff,
+                            self._payload_has_key(field),
+                        )
+                    )
+                ).scalars().all()
+                floats = [float(v) for v in values if v is not None]
+                if not floats:
+                    return None
+                mean = sum(floats) / len(floats)
+                std = statistics.stdev(floats) if len(floats) > 1 else 0.0
+                return (mean, std, len(floats))
+
             row = (
                 await session.execute(
                     select(
-                        func.avg(func.cast(RecordRow.payload[field].astext, Numeric)),
-                        func.stddev(func.cast(RecordRow.payload[field].astext, Numeric)),
+                        func.avg(func.cast(RecordRow.payload[field].as_string(), Numeric)),
+                        func.stddev(func.cast(RecordRow.payload[field].as_string(), Numeric)),
                         func.count(),
                     ).where(
                         RecordRow.site_slug == site_slug,
                         RecordRow.created_at >= cutoff,
-                        RecordRow.payload.has_key(field),
+                        self._payload_has_key(field),
                     )
                 )
             ).one()
@@ -302,6 +333,8 @@ class PostgresRepository:
             if count == 0 or mean is None:
                 return None
             return (float(mean), float(std or 0.0), count)
+
+    # ------------------------------------------------------------ site meta
 
     async def get_site_meta(self, site_slug: str) -> tuple[str | None, int | None]:
         """(fingerprint, config_version) — both None when unseen."""
@@ -356,17 +389,24 @@ class PostgresRepository:
             )
             await session.commit()
 
-    @staticmethod
     async def _upsert_site_meta(
-        session: AsyncSession, site_slug: str, **values: object
+        self, session: AsyncSession, site_slug: str, **values: object
     ) -> None:
         """Atomic INSERT ... ON CONFLICT DO UPDATE — concurrent workers must
         never race a read-then-insert into a unique violation."""
         values.setdefault("schema_fingerprint", "")
         values.setdefault("config_version", 1)
         stmt = (
-            pg_insert(SiteMetaRow)
+            self._insert(SiteMetaRow)
             .values(site_slug=site_slug, **values)
             .on_conflict_do_update(index_elements=["site_slug"], set_=values)
         )
         await session.execute(stmt)
+
+
+class PostgresRepository(SqlRepository):
+    """The production backend — everything above, with ``?`` JSON checks."""
+
+
+class SQLiteRepository(SqlRepository):
+    """The lightweight backend — tests and small deployments, no server."""
