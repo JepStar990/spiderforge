@@ -67,6 +67,24 @@ an `int` field).
 `required: true` fields gate storage: batches with missing required fields
 are **quarantined**.
 
+## Sitemaps
+
+Sites with large catalogs can declare `sitemap_urls` instead of (or in
+addition to) hand-listed URLs:
+
+```yaml
+sitemap_urls:
+  - https://shop.example.com/sitemap.xml
+```
+
+The scheduler expands each declared sitemap once per day: sitemap
+indexes are followed one level deep, and the resulting URLs are
+enqueued as discover jobs — deduped against `crawl_state`, so every
+URL is crawled exactly on its schedule. The sitemap fetch itself is
+direct (the robots gate still applies to every page fetch the worker
+performs), and a declared sitemap that yields nothing logs a warning
+rather than crawling silently.
+
 ## Link discovery (optional frontier)
 
 By default only the URLs in `urls:` (and `sitemap_urls:`) are crawled.

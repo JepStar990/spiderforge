@@ -252,6 +252,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     from spiderforge.monitoring.logging import setup_logging
     from spiderforge.monitoring.server import start_metrics_server
     from spiderforge.pipeline import Scheduler
+    from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
     setup_logging(settings.log_level)
@@ -266,6 +267,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         stack.queue,
         stack.storage,
         interval_s=settings.scheduler_interval_s,
+        sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
     )
 
     async def main_async() -> None:
@@ -308,6 +310,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
 
     from spiderforge.monitoring.logging import setup_logging
     from spiderforge.pipeline import Scheduler
+    from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
     setup_logging(settings.log_level)
@@ -318,6 +321,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         stack.queue,
         stack.storage,
         interval_s=settings.scheduler_interval_s,
+        sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
     )
     print("spiderforge scheduler: running")
     with contextlib.suppress(KeyboardInterrupt):

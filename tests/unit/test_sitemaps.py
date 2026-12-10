@@ -1,0 +1,144 @@
+"""Sitemap ingestion: index recursion, dedupe, caching, failure modes."""
+
+from __future__ import annotations
+
+import httpx
+import respx
+
+from spiderforge.contracts.models import CrawlJob, CrawlState, SiteConfig
+from spiderforge.pipeline.sitemaps import SitemapIngestion
+
+INDEX_XML = """<?xml version="1.0"?>
+<urlset><sitemapindex>
+<loc>https://shop.example.com/sitemap_products_1.xml</loc>
+<loc>https://shop.example.com/sitemap_pages_1.xml</loc>
+</sitemapindex></urlset>"""
+
+PRODUCTS_XML = """<?xml version="1.0"?>
+<urlset>
+<loc>https://shop.example.com/products/rug</loc>
+<loc>https://shop.example.com/products/lamp</loc>
+</urlset>"""
+
+PAGES_XML = """<?xml version="1.0"?>
+<urlset>
+<loc>https://shop.example.com/about</loc>
+</urlset>"""
+
+
+def make_site(sitemaps: list[str]) -> SiteConfig:
+    return SiteConfig.model_validate(
+        {
+            "slug": "shop",
+            "name": "Shop",
+            "base_url": "https://shop.example.com",
+            "sitemap_urls": sitemaps,
+            "fields": [
+                {
+                    "name": "title",
+                    "type": "str",
+                    "strategies": [{"kind": "css", "selector": "h1"}],
+                }
+            ],
+        }
+    )
+
+
+class FakeStorage:
+    def __init__(self, known: set[str]) -> None:
+        self.known = known
+
+    async def get_state(self, url: str) -> CrawlState | None:
+        if url not in self.known:
+            return None
+        return CrawlState(url=url, site_slug="shop")
+
+
+class FakeQueue:
+    def __init__(self) -> None:
+        self.jobs: list[CrawlJob] = []
+
+    async def put(self, job: CrawlJob) -> None:
+        self.jobs.append(job)
+
+
+class TestSitemapIngestion:
+    async def test_expands_index_and_enqueues_products(self) -> None:
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(
+                return_value=httpx.Response(200, text=INDEX_XML)
+            )
+            router.get("https://shop.example.com/sitemap_products_1.xml").mock(
+                return_value=httpx.Response(200, text=PRODUCTS_XML)
+            )
+            router.get("https://shop.example.com/sitemap_pages_1.xml").mock(
+                return_value=httpx.Response(200, text=PAGES_XML)
+            )
+            async with httpx.AsyncClient() as client:
+                storage = FakeStorage(set())
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, storage, queue)
+                enqueued = await ingestion.seed(
+                    make_site(["https://shop.example.com/sitemap.xml"])
+                )
+
+        assert enqueued == 3
+        urls = {job.url for job in queue.jobs}
+        assert urls == {
+            "https://shop.example.com/products/rug",
+            "https://shop.example.com/products/lamp",
+            "https://shop.example.com/about",
+        }
+        assert all(job.kind == "discover" for job in queue.jobs)
+
+    async def test_known_urls_are_not_reenqueued(self) -> None:
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(
+                return_value=httpx.Response(200, text=PRODUCTS_XML)
+            )
+            async with httpx.AsyncClient() as client:
+                storage = FakeStorage({"https://shop.example.com/products/rug"})
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, storage, queue)
+                enqueued = await ingestion.seed(
+                    make_site(["https://shop.example.com/sitemap.xml"])
+                )
+        assert enqueued == 1
+        assert [j.url for j in queue.jobs] == ["https://shop.example.com/products/lamp"]
+
+    async def test_no_sitemap_declared_is_a_noop(self) -> None:
+        async with httpx.AsyncClient() as client:
+            ingestion = SitemapIngestion(client, FakeStorage(set()), FakeQueue())
+            assert await ingestion.seed(make_site([])) == 0
+
+    async def test_fetch_failure_yields_nothing(self) -> None:
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(
+                return_value=httpx.Response(500)
+            )
+            async with httpx.AsyncClient() as client:
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, FakeStorage(set()), queue)
+                assert await ingestion.seed(
+                    make_site(["https://shop.example.com/sitemap.xml"])
+                ) == 0
+        assert queue.jobs == []
+
+    async def test_expansion_is_cached_for_the_day(self) -> None:
+        """Second call within the TTL must not re-fetch the sitemap."""
+        requests = 0
+
+        def handler(request):
+            nonlocal requests
+            requests += 1
+            return httpx.Response(200, text=PRODUCTS_XML)
+
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(side_effect=handler)
+            async with httpx.AsyncClient() as client:
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, FakeStorage(set()), queue)
+                site = make_site(["https://shop.example.com/sitemap.xml"])
+                await ingestion.seed(site)
+                await ingestion.seed(site)
+        assert requests == 1
