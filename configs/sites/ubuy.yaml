@@ -1,12 +1,16 @@
 # ubuy.co.za — cross-border marketplace.
 # Wave-1 retailer rollout config: built from live verification (2026-12-10).
-# Product pages are static: h1 carries the product name, prices render as
-# "R 1 234.56". No JSON-LD on product pages. The sitemap INDEX is public
-# but its per-brand sub-sitemaps return 403, so urls are harvested from
-# homepage/category pages until sitemap ingestion lands (issue #35).
+# Product pages are static for the title (h1) but PRICES ARE NOT EXTRACTABLE:
+# after render there is no price in the DOM, no pricing XHR, and no
+# og:price meta — prices likely require a region/login interaction. A
+# page-wide regex grabbed false matches (R8 from inline JS tokens) in
+# version 1, so the price field was removed rather than store garbage.
+# The sitemap INDEX is public but its per-brand sub-sitemaps return 403,
+# so urls are harvested from homepage markup until sitemap ingestion
+# lands (issue #35).
 slug: ubuy
 name: Ubuy South Africa
-version: 1
+version: 2  # 2: dropped price field - not extractable (see notes)
 schema_version: 1
 
 base_url: https://www.ubuy.co.za
@@ -46,13 +50,6 @@ fields:
         selector: "h1"
         transforms:
           - name: strip
-
-  - name: price_cents
-    type: price_cents
-    required: true
-    strategies:
-      - kind: regex
-        selector: "R\\s?([0-9][\\d ,.]*)"
 
   - name: image
     type: url
