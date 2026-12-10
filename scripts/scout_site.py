@@ -185,7 +185,9 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
         except httpx.HTTPError:
             pass
 
-        # sitemap URLs: prefer product-bearing lists
+        # sitemap URLs: product-bearing lists are harvested directly;
+        # anything with locs (including indexes) is declared anyway -
+        # the runtime SitemapIngestion expands indexes daily.
         sitemaps: list[str] = []
         product_urls: list[str] = []
         for candidate in (f"{origin}/sitemap.xml", f"{origin}/sitemap_products_1.xml"):
@@ -194,17 +196,37 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                 if r.status_code != 200:
                     continue
                 locs = re.findall(r"<loc>([^<]+)</loc>", r.text)
+                if not locs:
+                    continue
+                sitemaps.append(candidate)
                 productish = [loc for loc in locs if PRODUCT_LINK_RE.search(loc)]
                 if productish:
-                    sitemaps.append(candidate)
                     product_urls.extend(productish)
-                elif locs and sum(1 for loc in locs if SITEMAPISH_RE.search(loc)) <= len(locs) / 2:
-                    sitemaps.append(candidate)
+                elif sum(1 for loc in locs if SITEMAPISH_RE.search(loc)) <= len(locs) / 2:
                     product_urls.extend(locs)
             except httpx.HTTPError:
                 continue
 
-        # rendered category harvest if sitemaps came up short
+        # Index case: follow the first sub-sitemap for evidence URLs.
+        if not product_urls and sitemaps:
+            try:
+                r = await client.get(sitemaps[0])
+                subs = re.findall(r"<loc>([^<]+)</loc>", r.text)
+                for sub in subs[:3]:
+                    if not SITEMAPISH_RE.search(sub):
+                        continue
+                    try:
+                        r2 = await client.get(sub)
+                        locs = re.findall(r"<loc>([^<]+)</loc>", r2.text)
+                        product_urls.extend(
+                            loc for loc in locs if PRODUCT_LINK_RE.search(loc)
+                        )
+                        if product_urls:
+                            break
+                    except httpx.HTTPError:
+                        continue
+            except httpx.HTTPError:
+                pass
         if len(product_urls) < 5:
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(headless=True)
@@ -226,6 +248,13 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                     await browser.close()
 
         product_urls = list(dict.fromkeys(product_urls))
+        if not product_urls:
+            if sitemaps:
+                return (
+                    f"{domain}: NO PRODUCT URLS sampled (sitemap declared, "
+                    "runtime ingestion will expand it) - no config emitted"
+                )
+            return f"{domain}: NO PRODUCT URLS - no config emitted"
 
         # evidence from up to 3 product pages
         merged: dict = {}
@@ -238,7 +267,7 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
             except httpx.HTTPError:
                 pass
             rendered = {}
-            if not (static["jsonld_name"] and static["jsonld_price"]):
+            if not (static.get("jsonld_name") and static.get("jsonld_price")):
                 async with async_playwright() as pw:
                     browser = await pw.chromium.launch(headless=True)
                     context = await browser.new_context(viewport={"width": 1280, "height": 800},
@@ -259,8 +288,6 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
 
     if not (merged.get("jsonld_name") or merged.get("h1") or merged.get("og_title")):
         return f"{domain}: NO NAME EVIDENCE on {len(product_urls)} product URLs - no config emitted"
-    if not product_urls:
-        return f"{domain}: NO PRODUCT URLS - no config emitted (sitemap gap)"
 
     text = config_yaml(slug, domain, merged, product_urls, sitemaps, robots_disallows)
     out = out_dir / f"{slug}.yaml"
