@@ -62,8 +62,14 @@ def cookie_header(url: str, cookies: list[AuthCookie]) -> str | None:
 
 
 class StaticFetcher:
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        proxy_clients: dict[str, httpx.AsyncClient] | None = None,
+    ) -> None:
         self._client = client
+        self._proxy_clients = proxy_clients or {}
 
     async def fetch(self, request: FetchRequest) -> FetchResult:
         headers = dict(request.headers)
@@ -79,9 +85,19 @@ class StaticFetcher:
             if cookie:
                 headers["Cookie"] = cookie
 
+        # httpx proxies are per-client: a proxied fetch goes through the
+        # client built for exactly that proxy URL (ADR 0004). A proxy URL
+        # without a client is a wiring bug — never a silent direct fetch.
+        proxy = request.proxy
+        client = self._proxy_clients.get(proxy) if proxy else self._client
+        if client is None:
+            raise NetworkError(
+                request.url, f"no transport client for proxy {proxy!r}"
+            )
+
         start = time.monotonic()
         try:
-            response = await self._client.get(
+            response = await client.get(
                 request.url,
                 headers=headers,
                 timeout=request.timeout_s,

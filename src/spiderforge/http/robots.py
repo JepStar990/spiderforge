@@ -20,6 +20,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from spiderforge.contracts.errors import NetworkError
 from spiderforge.http.client import DEFAULT_USER_AGENT
 
 _ROBOTS_PATH = "/robots.txt"
@@ -44,28 +45,45 @@ class RobotsCache:
         *,
         ttl_s: float = 3600.0,
         user_agent: str = DEFAULT_USER_AGENT,
+        proxy_clients: dict[str, httpx.AsyncClient] | None = None,
     ) -> None:
         self._client = client
+        self._proxy_clients = proxy_clients or {}
         self._ttl_s = ttl_s
         self._default_user_agent = user_agent
         self._entries: dict[str, _CacheEntry] = {}
 
-    async def allowed(self, url: str, *, user_agent: str | None = None) -> bool:
-        """True when the URL may be fetched under the site's robots.txt."""
+    async def allowed(
+        self,
+        url: str,
+        *,
+        user_agent: str | None = None,
+        proxy: str | None = None,
+    ) -> bool:
+        """True when the URL may be fetched under the site's robots.txt.
+
+        Proxied sites see their robots.txt through the same proxy as the
+        fetch itself — a datacenter-blocked origin must never be probed
+        directly, not even for its rules file.
+        """
         parsed = urlparse(url)
         origin = f"{parsed.scheme}://{parsed.netloc}"
         entry = self._entries.get(origin)
         if entry is None or time.monotonic() - entry.fetched_at > self._ttl_s:
-            entry = await self._load(origin)
+            entry = await self._load(origin, proxy=proxy)
             self._entries[origin] = entry
         if entry.parser is None:
             return entry.allow_without_rules
         agent = user_agent or self._default_user_agent
         return entry.parser.can_fetch(agent, url)
 
-    async def _load(self, origin: str) -> _CacheEntry:
+    async def _load(self, origin: str, *, proxy: str | None) -> _CacheEntry:
+        client = self._proxy_clients.get(proxy) if proxy else self._client
+        if client is None:
+            # Wiring bug — a proxied site must never be probed direct.
+            raise NetworkError(origin, f"no transport client for proxy {proxy!r}")
         try:
-            response = await self._client.get(origin + _ROBOTS_PATH)
+            response = await client.get(origin + _ROBOTS_PATH)
         except httpx.HTTPError:
             return _CacheEntry(parser=None, allow_without_rules=False, fetched_at=time.monotonic())
         if response.status_code in (401, 403) or response.status_code >= 500:

@@ -13,6 +13,7 @@ import hashlib
 import time
 from collections.abc import Callable
 
+import aiohttp
 from aiohttp import web
 
 HTML = """<!DOCTYPE html>
@@ -30,6 +31,68 @@ HTML = """<!DOCTYPE html>
   <div class="content">{body}</div>
 </article></body></html>
 """
+
+
+class ProxyServer:
+    """A minimal forwarding HTTP proxy — records every proxied request.
+
+    Clients send absolute-form request targets ("GET http://host/path")
+    when using an HTTP proxy; the proxy forwards them with a real client
+    session and passes the response back. Counts hits so tests can prove
+    a fetch really went through the proxy.
+    """
+
+    def __init__(self) -> None:
+        self.app = web.Application()
+        self.app.router.add_route("*", "/{tail:.*}", self._forward)
+        self.hits = 0
+        self._port: int | None = None
+        self._runner: web.AppRunner | None = None
+        self._session: aiohttp.ClientSession | None = None
+
+    @property
+    def url(self) -> str:
+        assert self._port is not None, "proxy not started"
+        return f"http://127.0.0.1:{self._port}"
+
+    async def start(self) -> None:
+        self._session = aiohttp.ClientSession()
+        self._runner = web.AppRunner(self.app, access_log=None)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        assert self._runner.addresses is not None
+        self._port = self._runner.addresses[0][1]
+
+    async def stop(self) -> None:
+        if self._runner is not None:
+            await self._runner.cleanup()
+        if self._session is not None:
+            await self._session.close()
+
+    async def _forward(self, request: web.Request) -> web.Response:
+        self.hits += 1
+        assert self._session is not None
+        target = str(request.url)
+        headers = {
+            name: value
+            for name, value in request.headers.items()
+            if name.lower() not in ("host", "proxy-connection", "connection", "accept-encoding")
+        }
+        async with self._session.request(
+            request.method, target, headers=headers, allow_redirects=False
+        ) as response:
+            body = await response.read()
+            return web.Response(
+                status=response.status,
+                body=body,
+                headers={
+                    name: value
+                    for name, value in response.headers.items()
+                    if name.lower()
+                    not in ("content-length", "transfer-encoding", "connection")
+                },
+            )
 
 
 class FixtureServer:

@@ -249,6 +249,22 @@ class PageActionConfig(BaseModel):
     count: int = Field(default=1, ge=1)  # clicks or scrolls
 
 
+class ProxyConfig(BaseModel):
+    """Per-site proxy transport with round-robin rotation.
+
+    Absent by default — direct connections are the normal path (ADR
+    0004). When declared, every fetch for the site (robots.txt included)
+    is routed through the listed proxies in rotation, so a site that
+    blocks datacenter IPs still sees one transport for everything.
+    Politeness machinery is unchanged: rate limits, retries, and the
+    circuit breaker all key on the target domain.
+    """
+
+    model_config = _CONFIG
+
+    urls: list[str] = Field(min_length=1)
+
+
 class AuthConfig(BaseModel):
     """Optional authentication for login-walled or session-gated sites.
 
@@ -327,6 +343,7 @@ class SiteConfig(BaseModel):
     user_agent: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)
     auth: AuthConfig | None = None  # login-walled / session-gated sites
+    proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
@@ -371,6 +388,9 @@ class FetchRequest(BaseModel):
     # Browser interactions executed after navigation, before extraction
     # (site config guarantees page_actions implies requires_js).
     page_actions: list[PageActionConfig] = Field(default_factory=list)
+    # The proxy this fetch must go through, already resolved by the
+    # worker's rotation — None means a direct connection.
+    proxy: str | None = None
 
 
 class FetchResult(BaseModel):

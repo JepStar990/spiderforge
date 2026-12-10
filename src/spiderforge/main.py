@@ -48,6 +48,7 @@ class Stack:
     queue: MemoryQueue | ArqQueue
     redis: Redis[bytes] | None
     client: httpx.AsyncClient
+    proxy_clients: dict[str, httpx.AsyncClient]
     worker: CrawlWorker
     browser_pool: BrowserPool
 
@@ -193,8 +194,16 @@ def build_stack(settings: Settings) -> Stack:
 
     limiter = build_limiter(registry.all(), redis=redis)
     client = build_client(timeout_s=30.0)
-    static_fetcher = StaticFetcher(client)
-    robots = RobotsCache(client)
+    # One client per distinct proxy URL (httpx proxies are per-client);
+    # sites sharing a proxy share the client. Empty when no site uses one.
+    proxy_clients = {
+        url: build_client(proxy=url, timeout_s=30.0)
+        for url in sorted(
+            {url for site in registry.all().values() if site.proxy for url in site.proxy.urls}
+        )
+    }
+    static_fetcher = StaticFetcher(client, proxy_clients=proxy_clients)
+    robots = RobotsCache(client, proxy_clients=proxy_clients)
 
     health = SelectorHealthTracker(storage)
     plugins = PluginRegistry()  # shared: field extraction + plugin discovery
@@ -230,6 +239,7 @@ def build_stack(settings: Settings) -> Stack:
         queue=queue,
         redis=redis,
         client=client,
+        proxy_clients=proxy_clients,
         worker=worker,
         browser_pool=browser_pool,
     )
@@ -282,6 +292,8 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         finally:
             await stack.browser_pool.stop()
             await metrics_runner.cleanup()
+            for proxy_client in stack.proxy_clients.values():
+                await proxy_client.aclose()
             await stack.client.aclose()
             await stack.engine.dispose()
 

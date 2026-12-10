@@ -158,6 +158,25 @@ a 4xx means no rules.
 Set `respect_robots: false` only when you have explicit permission or the
 site's robots.txt is unusable.
 
+## Proxies
+
+Sites that block datacenter IPs declare a proxy list; every fetch for the
+site — **robots.txt included** — is routed through the listed proxies in
+round-robin order:
+
+```yaml
+proxy:
+  urls:
+    - http://user:pass@proxy1.example.com:8080
+    - http://user:pass@proxy2.example.com:8080
+```
+
+No-proxy remains the default. One transport client / browser context is
+kept per distinct proxy URL, shared across sites that use it. Rate
+limits, retries, and the circuit breaker all key on the target domain —
+a proxy changes who the site sees, never how politely it is crawled.
+See [ADR 0004](adrs/0004-proxy-transport.md).
+
 ## Rate limits — stay polite
 
 ```yaml

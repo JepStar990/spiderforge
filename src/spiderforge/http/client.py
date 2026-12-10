@@ -1,8 +1,8 @@
 """HTTP client factory — the transport seam.
 
-Direct connections only (no proxy abstraction): HTTP/2 via httpx, conservative
-connection limits, explicit timeouts. A proxy implementation would arrive as
-a new Fetcher implementation behind the ports seam, not here.
+Direct connections are the default. Proxied fetches use one client per
+proxy URL (httpx proxies are per-client), shared by every site that
+declares that proxy — see ADR 0004.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ def build_client(
     max_connections: int = 50,
     max_keepalive: int = 20,
     timeout_s: float = 30.0,
+    proxy: str | None = None,
 ) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         http2=True,
@@ -30,4 +31,5 @@ def build_client(
         timeout=httpx.Timeout(
             connect=min(10.0, timeout_s), read=timeout_s, write=timeout_s, pool=10.0
         ),
+        proxy=proxy,
     )

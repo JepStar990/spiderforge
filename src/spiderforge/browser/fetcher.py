@@ -64,7 +64,9 @@ class PlaywrightFetcher:
         timeout_ms = int(request.timeout_s * 1000)
         start = time.monotonic()
         try:
-            async with self._pool.page(timeout_ms=timeout_ms) as page:
+            # Pages come from the context matching this fetch's proxy
+            # (browsers attach proxies per context).
+            async with self._pool.page(timeout_ms=timeout_ms, proxy=request.proxy) as page:
                 if request.cookies:
                     await page.context.add_cookies(self._cookie_params(request))
                 if request.login is not None and self._login_expired(
