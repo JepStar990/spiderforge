@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from spiderforge.pipeline.worker import CrawlWorker
     from spiderforge.queue.arq_backend import ArqQueue
     from spiderforge.queue.memory import MemoryQueue
-    from spiderforge.storage.repository import PostgresRepository
+    from spiderforge.storage.repository import SqlRepository
 
 
 def _fail(message: str) -> None:
@@ -44,7 +44,7 @@ class Stack:
     settings: Settings
     registry: SiteRegistry
     engine: AsyncEngine
-    storage: PostgresRepository
+    storage: SqlRepository
     queue: MemoryQueue | ArqQueue
     redis: Redis[bytes] | None
     client: httpx.AsyncClient
@@ -129,7 +129,7 @@ async def _reset_crawl(
 def cmd_reset_crawl(args: argparse.Namespace) -> None:
     """CLI entrypoint: clear crawl_state for a site to force a full re-crawl."""
     from spiderforge.config.registry import SiteRegistry
-    from spiderforge.storage import PostgresRepository
+    from spiderforge.storage import build_repository
     from spiderforge.storage.db import build_engine, build_session_factory
 
     settings = Settings(config_dir=args.config_dir) if args.config_dir else Settings()
@@ -137,7 +137,11 @@ def cmd_reset_crawl(args: argparse.Namespace) -> None:
     if args.site not in registry.all():
         _fail(f"unknown site slug {args.site!r}: not in {settings.resolved_config_dir}")
     engine = build_engine(settings.database_url)
-    storage = PostgresRepository(build_session_factory(engine))
+    if engine.dialect.name == "sqlite":
+        from spiderforge.storage.db import ensure_schema
+
+        ensure_schema(engine)
+    storage = build_repository(build_session_factory(engine))
 
     async def run() -> None:
         try:
@@ -164,14 +168,19 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.pipeline.plugin_discovery import PluginDiscovery
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
     from spiderforge.queue.memory import MemoryQueue
-    from spiderforge.storage import PostgresRepository
+    from spiderforge.storage import build_repository
     from spiderforge.storage.db import build_engine, build_session_factory
     from spiderforge.validation import ContractValidator, QuarantineGate
 
     registry = SiteRegistry(settings.resolved_config_dir)
     engine = build_engine(settings.database_url)
+    if engine.dialect.name == "sqlite":
+        # SQLite has no migrations: the schema is created on startup.
+        from spiderforge.storage.db import ensure_schema
+
+        ensure_schema(engine)
     sessions = build_session_factory(engine)
-    storage = PostgresRepository(sessions)
+    storage = build_repository(sessions)
 
     redis: Redis[bytes] | None = None
     if settings.queue_backend == "arq":
@@ -311,6 +320,14 @@ def cmd_migrate(args: argparse.Namespace) -> None:
     from alembic.config import Config as AlembicConfig
 
     settings = Settings()
+    if settings.database_url.startswith("sqlite"):
+        # SQLite has no migration history: the schema is created fresh.
+        from spiderforge.storage.db import build_engine, ensure_schema
+
+        engine = build_engine(settings.database_url)
+        ensure_schema(engine)
+        print("sqlite backend: schema ensured (no migrations)")
+        return
     ini_path = Path(__file__).resolve().parent.parent.parent / "alembic.ini"
     cfg = AlembicConfig(str(ini_path))
     cfg.set_main_option("sqlalchemy.url", settings.database_url)
