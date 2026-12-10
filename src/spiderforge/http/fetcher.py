@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+from urllib.parse import urlparse
 
 import httpx
 
@@ -23,8 +24,41 @@ from spiderforge.contracts.errors import (
     PermanentFetchError,
     RetryableFetchError,
 )
-from spiderforge.contracts.models import FetchRequest, FetchResult, FetchSource
+from spiderforge.contracts.models import (
+    AuthCookie,
+    FetchRequest,
+    FetchResult,
+    FetchSource,
+)
 from spiderforge.http.retry import is_retryable_status, parse_retry_after
+
+
+def cookie_header(url: str, cookies: list[AuthCookie]) -> str | None:
+    """Build the Cookie header for one request from a site's auth cookies.
+
+    Domain/path matching per RFC 6265 basics: a leading-dot domain matches
+    the host and its subdomains, a bare domain matches the host exactly,
+    and a cookie is sent only for paths it covers. Domainless cookies
+    bind to the fetched URL's host. Returns None when nothing matches.
+
+    The client is shared across sites, so cookies can never be attached
+    to it (they would leak between sites) — hence a plain header here.
+    """
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    path = parsed.path or "/"
+    pairs: list[str] = []
+    for cookie in cookies:
+        domain = cookie.domain or host
+        if domain.startswith("."):
+            if host != domain[1:] and not host.endswith(domain):
+                continue
+        elif host != domain:
+            continue
+        if not path.startswith(cookie.path or "/"):
+            continue
+        pairs.append(f"{cookie.name}={cookie.value}")
+    return "; ".join(pairs) if pairs else None
 
 
 class StaticFetcher:
@@ -38,10 +72,19 @@ class StaticFetcher:
         if request.last_modified:
             headers["If-Modified-Since"] = request.last_modified
 
+        # Site auth cookies (per-request cookie jars are deprecated in
+        # httpx, and the shared client must never hold site cookies).
+        if request.cookies:
+            cookie = cookie_header(request.url, request.cookies)
+            if cookie:
+                headers["Cookie"] = cookie
+
         start = time.monotonic()
         try:
             response = await self._client.get(
-                request.url, headers=headers, timeout=request.timeout_s
+                request.url,
+                headers=headers,
+                timeout=request.timeout_s,
             )
         except httpx.TimeoutException as exc:
             raise FetchTimeoutError(request.url, "timeout") from exc

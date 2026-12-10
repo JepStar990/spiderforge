@@ -210,6 +210,7 @@ class CrawlWorker:
 
     @staticmethod
     def _request(job: CrawlJob, config: SiteConfig, state: CrawlState) -> FetchRequest:
+        auth = config.auth
         return FetchRequest(
             url=job.url,
             site_slug=job.site_slug,
@@ -218,6 +219,8 @@ class CrawlWorker:
             timeout_s=config.request_timeout_s,
             requires_js=config.requires_js,
             headers=config.headers,
+            cookies=list(auth.cookies) if auth else [],
+            login=auth.login if auth else None,
         )
 
     @staticmethod

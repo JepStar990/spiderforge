@@ -201,6 +201,55 @@ class ItemsConfig(BaseModel):
     selector: str | None = None  # required unless kind == SINGLE
 
 
+class AuthCookie(BaseModel):
+    """One cookie applied to every request/browser context for a site."""
+
+    model_config = _CONFIG
+
+    name: str
+    value: str
+    domain: str | None = None  # optional — defaults to the fetched URL's host
+    path: str = "/"
+
+
+class LoginConfig(BaseModel):
+    """Browser login flow, run before fetching a login-gated site.
+
+    Credentials are NEVER inline in the config: ``username_env`` and
+    ``password_env`` name environment variables the operator sets outside
+    the repo, so secrets stay out of git.
+    """
+
+    model_config = _CONFIG
+
+    login_url: str
+    username_env: str
+    password_env: str
+    username_selector: str
+    password_selector: str
+    submit_selector: str
+    # Re-run the login when the cached browser session is older than this.
+    session_ttl_s: float = Field(default=900, gt=0)
+
+
+class AuthConfig(BaseModel):
+    """Optional authentication for login-walled or session-gated sites.
+
+    Cookies (inline or from a Netscape cookies.txt file) are applied in
+    the transport layer on both the HTTP and Playwright paths. A ``login``
+    flow runs in the browser before the fetch (requires_js sites only).
+    """
+
+    model_config = _CONFIG
+
+    cookies: list[AuthCookie] = Field(default_factory=list)
+    # Netscape cookies.txt, resolved relative to the site config file and
+    # merged into ``cookies`` at load time — the transport never touches
+    # the filesystem.
+    cookie_file: str | None = None
+    login: LoginConfig | None = None
+
+
 class DiscoveryConfig(BaseModel):
     """Optional link discovery: follow links found on crawled pages.
 
@@ -260,6 +309,7 @@ class SiteConfig(BaseModel):
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)
+    auth: AuthConfig | None = None  # login-walled / session-gated sites
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
@@ -295,6 +345,11 @@ class FetchRequest(BaseModel):
     timeout_s: float = 30
     requires_js: bool = False
     headers: dict[str, str] = Field(default_factory=dict)
+    # Authentication: cookies applied by both fetchers; login run by the
+    # browser fetcher before the fetch (site config guarantees login
+    # implies requires_js).
+    cookies: list[AuthCookie] = Field(default_factory=list)
+    login: LoginConfig | None = None
 
 
 class FetchResult(BaseModel):

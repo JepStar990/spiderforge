@@ -187,6 +187,40 @@ rate_limit:
    config, storage untouched. After 10 clean batches it auto-promotes.
 4. Editing selectors WITHOUT a version bump fires `SchemaDriftDetected`.
 
+## Authenticated sites
+
+Login-walled or session-gated sites declare an `auth:` block. Cookies are
+applied in the transport layer on both fetch paths (httpx and Playwright);
+a `login:` flow runs in the browser before the fetch.
+
+```yaml
+auth:
+  cookies:                        # inline cookies, applied to every request
+    - name: session
+      value: "s3ss10n-t0ken"
+      domain: ".example.com"      # optional; domainless binds to the fetched URL
+      path: "/"
+  cookie_file: cookies/example.txt  # Netscape cookies.txt, relative to this file
+  login:                          # browser login flow — requires_js: true required
+    login_url: https://example.com/login
+    username_env: EXAMPLE_USER    # credentials come from env vars, NEVER inline
+    password_env: EXAMPLE_PASS
+    username_selector: "#username"
+    password_selector: "#password"
+    submit_selector: "button[type=submit]"
+    session_ttl_s: 900            # re-run the login when the session is this old
+```
+
+- `cookie_file` is parsed once at config load time and merged into
+  `cookies` — the transport never touches the filesystem, and a missing
+  or malformed file fails `validate-config` (loud, not silent).
+- `login:` requires `requires_js: true` (a static fetch cannot interact
+  with a form) — the combination is rejected at load time.
+- The login runs before the fetch and the resulting session cookie is
+  reused across fetches until `session_ttl_s` expires. If the referenced
+  env vars are not set the fetch fails with a permanent error (visible in
+  URL state and alerts), never a silent anonymous crawl.
+
 ## JS-heavy sites
 
 ```yaml
