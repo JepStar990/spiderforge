@@ -7,7 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
-from scout_site import config_yaml, find_product_links, merge_evidence, product_evidence
+from scout_site import (
+    config_yaml,
+    find_category_links,
+    find_product_links,
+    merge_evidence,
+    product_evidence,
+    product_score,
+)
 
 SHOP_HTML = """
 <html><body>
@@ -88,3 +95,24 @@ class TestConfigYaml:
         text = config_yaml("shop", "shop.example.com", evidence,
                            ["https://x.example.com/p"], [], robots_disallows=True)
         assert "respect_robots: false" in text
+
+
+class TestCategoryTraversal:
+    def test_find_category_links(self) -> None:
+        html = """<html><body>
+        <a href="/collections/men">Men</a>
+        <a href="/shop/shoes">Shoes</a>
+        <a href="/products/some-product">Product</a>
+        <a href="/about">About</a>
+        </body></html>"""
+        links = find_category_links(html, "https://shop.example.com")
+        assert links == [
+            "https://shop.example.com/collections/men",
+            "https://shop.example.com/shop/shoes",
+            "https://shop.example.com/products/some-product",
+        ]
+
+    def test_product_score_ranks_skus_first(self) -> None:
+        sku = "https://x.example.com/products/sneaker-sku-12345678"
+        plain = "https://x.example.com/products/denim"
+        assert product_score(sku) > product_score(plain)

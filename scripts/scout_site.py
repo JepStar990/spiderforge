@@ -53,6 +53,38 @@ def find_product_links(html: str, base: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+CATEGORY_LINK_RE = re.compile(
+    r"/(shop|collections|collection|catalog|department|departments|category|"
+    r"categories|products)(/|$)", re.I)
+
+
+def find_category_links(html: str, base: str) -> list[str]:
+    """Same-domain category/nav hrefs - the pages product grids live on."""
+    found: list[str] = []
+    origin = base.rstrip("/")
+    for href in re.findall(r'href="([^"]+)"', html):
+        if not CATEGORY_LINK_RE.search(href):
+            continue
+        url = href if href.startswith("http") else origin + href
+        if url.startswith(origin + "/"):
+            found.append(url)
+    return list(dict.fromkeys(found))
+
+
+def product_score(url: str) -> int:
+    """How product-like a URL is - sample the strongest candidates first."""
+    score = 0
+    if re.search(r"/p(?:/|$)", url):
+        score += 4
+    if re.search(r"catalog/product/view", url):
+        score += 3
+    if re.search(r"(sku|id)[=/_-]?\d+", url, re.I):
+        score += 2
+    if len(url) > 70:
+        score += 1
+    return score
+
+
 def product_evidence(html: str) -> dict:
     """JSON-LD Product/Offer fields plus html fallbacks from one page."""
     sel = Selector(text=html)
@@ -240,7 +272,23 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                         await page.evaluate(
                             "window.scrollTo(0, document.body.scrollHeight)")
                         await page.wait_for_timeout(800)
-                    product_urls.extend(find_product_links(await page.content(), origin))
+                    home_html = await page.content()
+                    product_urls.extend(find_product_links(home_html, origin))
+                    if len(product_urls) < 5:
+                        for category in find_category_links(home_html, origin)[:3]:
+                            try:
+                                await page.goto(category, wait_until="domcontentloaded",
+                                                timeout=20000)
+                                for _ in range(4):
+                                    await page.evaluate(
+                                        "window.scrollTo(0, document.body.scrollHeight)")
+                                    await page.wait_for_timeout(900)
+                                product_urls.extend(
+                                    find_product_links(await page.content(), origin))
+                                if len(product_urls) >= 5:
+                                    break
+                            except Exception:
+                                continue
                 except Exception as exc:
                     print(f"  render warn: {type(exc).__name__}: {exc}")
                 finally:
@@ -256,9 +304,10 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                 )
             return f"{domain}: NO PRODUCT URLS - no config emitted"
 
-        # evidence from up to 3 product pages
+        # evidence from the most product-like URLs (up to 6 samples)
+        sampled = sorted(product_urls, key=product_score, reverse=True)
         merged: dict = {}
-        for url in product_urls[:3]:
+        for url in sampled[:6]:
             static = {}
             try:
                 r = await client.get(url)
@@ -275,7 +324,16 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                     page = await context.new_page()
                     try:
                         await page.goto(url, wait_until="domcontentloaded", timeout=20000)
-                        await page.wait_for_timeout(2500)
+                        # Wait for any content signal, then give slow XHR
+                        # grids a long settle before capturing the DOM.
+                        try:
+                            await page.wait_for_selector(
+                                "h1, [class*='price'], script[type='application/ld+json']",
+                                timeout=8000,
+                            )
+                        except Exception:
+                            pass
+                        await page.wait_for_timeout(4500)
                         rendered = product_evidence(await page.content())
                     except Exception as exc:
                         print(f"  render warn {url[:60]}: {type(exc).__name__}")
