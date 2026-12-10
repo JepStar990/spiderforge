@@ -1,7 +1,11 @@
 # ADR 0002 — Direct transport, no proxy abstraction
 
-- Status: accepted
+- Status: superseded by [ADR 0004](0004-proxy-transport.md)
 - Date: 2026-10-19
+
+> Historical note: this decision held while the product requirement was
+> "no proxies". ADR 0004 revisits it — direct connections remain the
+> default, and proxies are now an opt-in per site.
 
 ## Context
 

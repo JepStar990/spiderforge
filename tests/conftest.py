@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 
-from tests.integration.fixture_server import FixtureServer
+from tests.integration.fixture_server import FixtureServer, ProxyServer
 
 TEST_DB_URL = (
     "postgresql+asyncpg://spiderforge:spiderforge@localhost:5432/spiderforge_test"
@@ -70,10 +70,19 @@ async def fixture_server() -> FixtureServer:
     await server.stop()
 
 
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def proxy_server() -> ProxyServer:
+    server = ProxyServer()
+    await server.start()
+    yield server
+    await server.stop()
+
+
 @pytest.fixture(autouse=True)
-def _reset_server(fixture_server: FixtureServer) -> None:
+def _reset_server(fixture_server: FixtureServer, proxy_server: ProxyServer) -> None:
     """Every test starts from a clean, deterministic server state."""
     fixture_server.reset()
+    proxy_server.hits = 0
 
 
 @pytest_asyncio.fixture
