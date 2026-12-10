@@ -1,0 +1,85 @@
+# ubuy.co.za — cross-border marketplace.
+# Wave-1 retailer rollout config: built from live verification (2026-12-10).
+# Product pages are static: h1 carries the product name, prices render as
+# "R 1 234.56". No JSON-LD on product pages. The sitemap INDEX is public
+# but its per-brand sub-sitemaps return 403, so urls are harvested from
+# homepage/category pages until sitemap ingestion lands (issue #35).
+slug: ubuy
+name: Ubuy South Africa
+version: 1
+schema_version: 1
+
+base_url: https://www.ubuy.co.za
+urls:
+  - https://www.ubuy.co.za/product/489RYCTD4-celsius-essential-energy-drink-12-fl-oz-sparkling-mango-passionfruit-pack-of-12
+  - https://www.ubuy.co.za/product/8K6A05PG0-outin-nano-mini-portable-battery-espresso-machine-with-3-4-mins-self-heating-20-bar-small-12v-24v-car-coffee-maker-compatible-with-ns-capsule
+  - https://www.ubuy.co.za/product/JFTJD31WW-bambu-lab-a1-3d-printer-support-multi-color-3d-printing-high-speed-precision-full-auto-calibration-active-flow-rate-compensation-48-db-quiet
+  - https://www.ubuy.co.za/product/LUBPEBM4E-men-x27-s-flannel-shirts-long-sleeve-cotton-plaid-shirt-jacket-casual-button-down-shirt-with-pockets
+  - https://www.ubuy.co.za/product/MIU6KCE1C-ekouaer-family-christmas-pajamas-matching-sets-soft-long-sleeve-for-womens-mens-kids-pjs-family-sleepwear-holiday-lounge-sets
+  - https://www.ubuy.co.za/product/MJ77FSU9S-govee-christmas-tree-lights-smart-rgbic-480-leds-christmas-lights-6-6ft-24-string-lights-for-holiday-decorations-music-sync-voice-and-app
+  - https://www.ubuy.co.za/product/MVM5W6XLS-azelaic-acid-10-hyaluron-redness-soothing-serum-facial-serum-for-sensitive-skin-hyaluronic-acid-niacinamide-spot-care-natural-color-vegan
+  - https://www.ubuy.co.za/product/MWKW0UVBY-number-hunter-math-board-game-addition-subtraction-games-for-kids-ages-4-8-fun-educational-stem-game-for-kindergarten-1st-3rd-grade-homeschool
+  - https://www.ubuy.co.za/product/PZM2KYE88-extend2fit-3-in-1-convertible-baby-car-seat-rear-and-forward-facing-adjustable-extension-panel-for-extra-legroom-talia
+  - https://www.ubuy.co.za/product/QDBY76BPY-carote-17pcs-pots-and-pans-non-stick-cookware-sets-detachable-handle-induction-kitchen-pots-and-pans-nonstick-cooking-set-oven-dishwasher-fridge
+  - https://www.ubuy.co.za/product/QE4G5BXIC-furby-dj-interactive-toy-super-snuggly-rainbow-electronic-plush-with-music-lights-motion-games-speaks-english-furbish-32in-long
+  - https://www.ubuy.co.za/product/QXPB1C9UC-amazon-echo-show-11-newest-model-vibrant-full-hd-11-display-with-more-viewing-area-and-spatial-audio-designed-for-alexa-graphite
+  - https://www.ubuy.co.za/product/QXQEFA1T4-peloton-cross-training-tread-treadmill-for-running-walking-and-hiking-with-manual-or-auto-incline-options-and-immersive-24-hd-touchscreen-exercise
+  - https://www.ubuy.co.za/product/TS9IMLUKG-apple-2026-macbook-neo-13-inch-laptop-with-a18-pro-chip-built-for-ai-and-apple-intelligence-liquid-retina-display-8gb-unified-memory-256gb-ssd
+  - https://www.ubuy.co.za/product/TSL9UGDKA-outdoor-pathway-lights-2-lite-8-pack-ip67-waterproof-16-million-colors-60-scene-modes-patio-lights-for-path-landscape-lighting-outdoor-decor
+  - https://www.ubuy.co.za/product/UCI4HOG48-floor-one-s7-suite-floor-one-s7-suite
+  - https://www.ubuy.co.za/product/UK2DQ5VBG-wired-gaming-headset-for-nintendo-switch-2-oled-lite-with-mic
+  - https://www.ubuy.co.za/product/UOYRD9H2O-electric-kettle-with-temperature-control-1-7l-tea-kettle-auto-shut-off-boil-dry-protection-6-temperature-presets-led-screen-4h-keep-warm
+crawl_interval_seconds: 86400
+
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+
+items:
+  kind: single
+
+fields:
+  - name: name
+    type: str
+    required: true
+    strategies:
+      - kind: css
+        selector: "h1"
+        transforms:
+          - name: strip
+
+  - name: price_cents
+    type: price_cents
+    required: true
+    strategies:
+      - kind: regex
+        selector: "R\\s?([0-9][\\d ,.]*)"
+
+  - name: image
+    type: url
+    required: false
+    default: ""
+    strategies:
+      - kind: css
+        selector: 'meta[property="og:image"]'
+        attribute: content
+
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
