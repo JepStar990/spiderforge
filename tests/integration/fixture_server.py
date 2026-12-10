@@ -13,6 +13,7 @@ import hashlib
 import time
 from collections.abc import Callable
 
+import aiohttp
 from aiohttp import web
 
 HTML = """<!DOCTYPE html>
@@ -32,6 +33,68 @@ HTML = """<!DOCTYPE html>
 """
 
 
+class ProxyServer:
+    """A minimal forwarding HTTP proxy — records every proxied request.
+
+    Clients send absolute-form request targets ("GET http://host/path")
+    when using an HTTP proxy; the proxy forwards them with a real client
+    session and passes the response back. Counts hits so tests can prove
+    a fetch really went through the proxy.
+    """
+
+    def __init__(self) -> None:
+        self.app = web.Application()
+        self.app.router.add_route("*", "/{tail:.*}", self._forward)
+        self.hits = 0
+        self._port: int | None = None
+        self._runner: web.AppRunner | None = None
+        self._session: aiohttp.ClientSession | None = None
+
+    @property
+    def url(self) -> str:
+        assert self._port is not None, "proxy not started"
+        return f"http://127.0.0.1:{self._port}"
+
+    async def start(self) -> None:
+        self._session = aiohttp.ClientSession()
+        self._runner = web.AppRunner(self.app, access_log=None)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        assert self._runner.addresses is not None
+        self._port = self._runner.addresses[0][1]
+
+    async def stop(self) -> None:
+        if self._runner is not None:
+            await self._runner.cleanup()
+        if self._session is not None:
+            await self._session.close()
+
+    async def _forward(self, request: web.Request) -> web.Response:
+        self.hits += 1
+        assert self._session is not None
+        target = str(request.url)
+        headers = {
+            name: value
+            for name, value in request.headers.items()
+            if name.lower() not in ("host", "proxy-connection", "connection", "accept-encoding")
+        }
+        async with self._session.request(
+            request.method, target, headers=headers, allow_redirects=False
+        ) as response:
+            body = await response.read()
+            return web.Response(
+                status=response.status,
+                body=body,
+                headers={
+                    name: value
+                    for name, value in response.headers.items()
+                    if name.lower()
+                    not in ("content-length", "transfer-encoding", "connection")
+                },
+            )
+
+
 class FixtureServer:
     def __init__(self) -> None:
         self.app = web.Application()
@@ -40,6 +103,13 @@ class FixtureServer:
         self.app.router.add_get("/page/mutable", self._mutable)
         self.app.router.add_get("/page/broken", self._broken)
         self.app.router.add_get("/page/js", self._js)
+        self.app.router.add_get("/page/js-click", self._js_click)
+        self.app.router.add_get("/page/js-late", self._js_late)
+        self.app.router.add_get("/page/js-scroll", self._js_scroll)
+        self.app.router.add_get("/page/cookies", self._cookie_echo)
+        self.app.router.add_get("/page/auth-gated", self._auth_gated)
+        self.app.router.add_get("/login", self._login_page)
+        self.app.router.add_post("/login", self._login_submit)
         self.app.router.add_get("/errors/transient", self._transient)
         self.app.router.add_get("/errors/sustained", self._sustained)
         self.app.router.add_get("/rate-limited", self._rate_limited)
@@ -55,6 +125,7 @@ class FixtureServer:
         self.transient_failures_left = 0
         self.sustained_healthy = False
         self.robots_body = ""
+        self.login_count = 0
 
     # ------------------------------------------------------------ lifecycle
 
@@ -80,6 +151,7 @@ class FixtureServer:
         self.transient_failures_left = 0
         self.sustained_healthy = False
         self.robots_body = ""
+        self.login_count = 0
 
     # ------------------------------------------------------------ routes
 
@@ -137,6 +209,98 @@ class FixtureServer:
 </body></html>""",
             content_type="text/html",
         )
+
+    async def _js_click(self, request: web.Request) -> web.Response:
+        """Content appears only after a click on the load-more button."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Click Page</title></head>
+<body>
+  <div id="container"></div>
+  <button id="load-more">Load more</button>
+  <script>
+    document.getElementById("load-more").addEventListener("click", function () {
+      document.getElementById("container").innerHTML =
+        '<article data-id="js-2"><h1>Loaded by Click</h1></article>';
+    });
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_late(self, request: web.Request) -> web.Response:
+        """Content appears on its own after a delay — wait_for territory."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Late Page</title></head>
+<body>
+  <div id="container"></div>
+  <script>
+    setTimeout(function () {
+      document.getElementById("container").innerHTML =
+        '<article data-id="js-3"><h1>Arrived Late</h1></article>';
+    }, 500);
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_scroll(self, request: web.Request) -> web.Response:
+        """Lazy content that only loads when the page scrolls to the bottom."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Scroll Page</title></head>
+<body>
+  <div style="height: 2400px">tall spacer</div>
+  <div id="extra"></div>
+  <script>
+    window.addEventListener("scroll", function () {
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 20) {
+        document.getElementById("extra").innerHTML =
+          '<h1>Scrolled into View</h1>';
+      }
+    });
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _cookie_echo(self, request: web.Request) -> web.Response:
+        """Echoes the Cookie header so auth-cookie tests can assert on it."""
+        return web.Response(text=f"cookie:{request.headers.get('Cookie', '')}")
+
+    async def _auth_gated(self, request: web.Request) -> web.Response:
+        if "session=letmein" not in (request.headers.get("Cookie") or ""):
+            return web.Response(status=403, text="login required")
+        return self._page(request, "Members Only", "Gated content.", "a-5")
+
+    async def _login_page(self, request: web.Request) -> web.Response:
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><body>
+  <form method="post" action="/login">
+    <input id="username" name="username">
+    <input id="password" name="password" type="password">
+    <button id="submit" type="submit">Sign in</button>
+  </form>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _login_submit(self, request: web.Request) -> web.Response:
+        self.login_count += 1
+        data = await request.post()
+        if data.get("username") == "tester" and data.get("password") == "correct-horse":
+            # aiohttp wants HTTP exceptions raised, not returned; the
+            # exception object carries the redirect response + cookie.
+            redirect = web.HTTPFound(location="/page/auth-gated")
+            redirect.set_cookie("session", "letmein")
+            raise redirect
+        return web.Response(status=401, text="bad credentials")
 
     async def _mutable(self, request: web.Request) -> web.Response:
         self.mutable_counter += 1

@@ -1,9 +1,10 @@
 """Component ports — Protocols that define the seams between layers.
 
 Every cross-layer dependency goes through a Protocol, never a concrete class.
-That is what makes the transport seam reversible (a proxy implementation could
-be added as a new ``Fetcher`` without touching anything else) and makes the
-queue and storage backends swappable (memory vs arq, postgres vs anything).
+That is what makes the transport seam reversible (the proxy layer from ADR
+0004 rides inside the fetchers — the ``Fetcher`` seam itself is unchanged)
+and makes the queue and storage backends swappable (memory vs arq, postgres
+vs sqlite).
 """
 
 from __future__ import annotations

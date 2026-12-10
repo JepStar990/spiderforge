@@ -201,6 +201,88 @@ class ItemsConfig(BaseModel):
     selector: str | None = None  # required unless kind == SINGLE
 
 
+class AuthCookie(BaseModel):
+    """One cookie applied to every request/browser context for a site."""
+
+    model_config = _CONFIG
+
+    name: str
+    value: str
+    domain: str | None = None  # optional — defaults to the fetched URL's host
+    path: str = "/"
+
+
+class LoginConfig(BaseModel):
+    """Browser login flow, run before fetching a login-gated site.
+
+    Credentials are NEVER inline in the config: ``username_env`` and
+    ``password_env`` name environment variables the operator sets outside
+    the repo, so secrets stay out of git.
+    """
+
+    model_config = _CONFIG
+
+    login_url: str
+    username_env: str
+    password_env: str
+    username_selector: str
+    password_selector: str
+    submit_selector: str
+    # Re-run the login when the cached browser session is older than this.
+    session_ttl_s: float = Field(default=900, gt=0)
+
+
+class PageActionConfig(BaseModel):
+    """One browser interaction, executed in order before extraction.
+
+    ``click`` presses the selector (a "load more" button, a tab) up to
+    ``count`` times; ``scroll`` scrolls to the bottom ``count`` times
+    (infinite-scroll feeds); ``wait_for`` pauses until the selector
+    exists (content that appears after a delay). Browser-only — the
+    loader rejects page_actions on sites without ``requires_js``.
+    """
+
+    model_config = _CONFIG
+
+    kind: Literal["click", "scroll", "wait_for"]
+    selector: str
+    count: int = Field(default=1, ge=1)  # clicks or scrolls
+
+
+class ProxyConfig(BaseModel):
+    """Per-site proxy transport with round-robin rotation.
+
+    Absent by default — direct connections are the normal path (ADR
+    0004). When declared, every fetch for the site (robots.txt included)
+    is routed through the listed proxies in rotation, so a site that
+    blocks datacenter IPs still sees one transport for everything.
+    Politeness machinery is unchanged: rate limits, retries, and the
+    circuit breaker all key on the target domain.
+    """
+
+    model_config = _CONFIG
+
+    urls: list[str] = Field(min_length=1)
+
+
+class AuthConfig(BaseModel):
+    """Optional authentication for login-walled or session-gated sites.
+
+    Cookies (inline or from a Netscape cookies.txt file) are applied in
+    the transport layer on both the HTTP and Playwright paths. A ``login``
+    flow runs in the browser before the fetch (requires_js sites only).
+    """
+
+    model_config = _CONFIG
+
+    cookies: list[AuthCookie] = Field(default_factory=list)
+    # Netscape cookies.txt, resolved relative to the site config file and
+    # merged into ``cookies`` at load time — the transport never touches
+    # the filesystem.
+    cookie_file: str | None = None
+    login: LoginConfig | None = None
+
+
 class DiscoveryConfig(BaseModel):
     """Optional link discovery: follow links found on crawled pages.
 
@@ -260,11 +342,14 @@ class SiteConfig(BaseModel):
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)
+    auth: AuthConfig | None = None  # login-walled / session-gated sites
+    proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
     parser_plugin: str | None = None  # exotic sites only — keep core untouched
     discovery: DiscoveryConfig | None = None  # link following, off by default
+    page_actions: list[PageActionConfig] = Field(default_factory=list)  # requires_js
 
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)
@@ -295,6 +380,17 @@ class FetchRequest(BaseModel):
     timeout_s: float = 30
     requires_js: bool = False
     headers: dict[str, str] = Field(default_factory=dict)
+    # Authentication: cookies applied by both fetchers; login run by the
+    # browser fetcher before the fetch (site config guarantees login
+    # implies requires_js).
+    cookies: list[AuthCookie] = Field(default_factory=list)
+    login: LoginConfig | None = None
+    # Browser interactions executed after navigation, before extraction
+    # (site config guarantees page_actions implies requires_js).
+    page_actions: list[PageActionConfig] = Field(default_factory=list)
+    # The proxy this fetch must go through, already resolved by the
+    # worker's rotation — None means a direct connection.
+    proxy: str | None = None
 
 
 class FetchResult(BaseModel):

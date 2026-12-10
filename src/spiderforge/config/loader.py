@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from spiderforge.config.cookie_file import load_netscape_cookie_file
 from spiderforge.contracts.errors import ConfigError, ConfigSchemaVersionError
 from spiderforge.contracts.models import SiteConfig
 
@@ -36,6 +37,28 @@ def load_site_config(path: Path) -> SiteConfig:
     # Sanity: a site must name at least one target source (explicit URLs or a sitemap).
     if not config.urls and not config.sitemap_urls:
         raise ConfigError(f"{path}: no urls/sitemap_urls declared")
+
+    if config.page_actions and not config.requires_js:
+        # Page actions run in the browser only — silently ignoring them on
+        # a static-fetched site would hide a broken config.
+        raise ConfigError(f"{path}: page_actions requires requires_js: true")
+
+    if config.auth is not None:
+        # A login flow is a browser interaction — the static fetcher has no
+        # way to run it, so the combination is always a config mistake.
+        if config.auth.login is not None and not config.requires_js:
+            raise ConfigError(f"{path}: auth.login requires requires_js: true")
+        if config.auth.cookie_file is not None:
+            # Resolve relative to the config file, then merge into the
+            # inline cookies so the transport never reads the filesystem.
+            cookie_path = Path(config.auth.cookie_file)
+            if not cookie_path.is_absolute():
+                cookie_path = path.parent / cookie_path
+            config.auth.cookies = [
+                *config.auth.cookies,
+                *load_netscape_cookie_file(cookie_path),
+            ]
+            config.auth.cookie_file = None
 
     return config
 

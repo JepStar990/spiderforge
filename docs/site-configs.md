@@ -158,6 +158,25 @@ a 4xx means no rules.
 Set `respect_robots: false` only when you have explicit permission or the
 site's robots.txt is unusable.
 
+## Proxies
+
+Sites that block datacenter IPs declare a proxy list; every fetch for the
+site — **robots.txt included** — is routed through the listed proxies in
+round-robin order:
+
+```yaml
+proxy:
+  urls:
+    - http://user:pass@proxy1.example.com:8080
+    - http://user:pass@proxy2.example.com:8080
+```
+
+No-proxy remains the default. One transport client / browser context is
+kept per distinct proxy URL, shared across sites that use it. Rate
+limits, retries, and the circuit breaker all key on the target domain —
+a proxy changes who the site sees, never how politely it is crawled.
+See [ADR 0004](adrs/0004-proxy-transport.md).
+
 ## Rate limits — stay polite
 
 ```yaml
@@ -187,6 +206,40 @@ rate_limit:
    config, storage untouched. After 10 clean batches it auto-promotes.
 4. Editing selectors WITHOUT a version bump fires `SchemaDriftDetected`.
 
+## Authenticated sites
+
+Login-walled or session-gated sites declare an `auth:` block. Cookies are
+applied in the transport layer on both fetch paths (httpx and Playwright);
+a `login:` flow runs in the browser before the fetch.
+
+```yaml
+auth:
+  cookies:                        # inline cookies, applied to every request
+    - name: session
+      value: "s3ss10n-t0ken"
+      domain: ".example.com"      # optional; domainless binds to the fetched URL
+      path: "/"
+  cookie_file: cookies/example.txt  # Netscape cookies.txt, relative to this file
+  login:                          # browser login flow — requires_js: true required
+    login_url: https://example.com/login
+    username_env: EXAMPLE_USER    # credentials come from env vars, NEVER inline
+    password_env: EXAMPLE_PASS
+    username_selector: "#username"
+    password_selector: "#password"
+    submit_selector: "button[type=submit]"
+    session_ttl_s: 900            # re-run the login when the session is this old
+```
+
+- `cookie_file` is parsed once at config load time and merged into
+  `cookies` — the transport never touches the filesystem, and a missing
+  or malformed file fails `validate-config` (loud, not silent).
+- `login:` requires `requires_js: true` (a static fetch cannot interact
+  with a form) — the combination is rejected at load time.
+- The login runs before the fetch and the resulting session cookie is
+  reused across fetches until `session_ttl_s` expires. If the referenced
+  env vars are not set the fetch fails with a permanent error (visible in
+  URL state and alerts), never a silent anonymous crawl.
+
 ## JS-heavy sites
 
 ```yaml
@@ -198,3 +251,27 @@ browser_timeout_s: 30.0
 Static fetch remains the default (fast, conditional GETs). JS sites use
 Playwright with a bounded pool and rely on content-hash skipping for
 incremental crawls.
+
+### Page actions (browser-only)
+
+Content behind "load more" buttons, tabs, or infinite scroll is
+unreachable after plain rendering. Declare `page_actions` — browser
+interactions executed **in order** after navigation, before extraction:
+
+```yaml
+requires_js: true          # required — actions run in the browser only
+page_actions:
+  - kind: click
+    selector: "button.load-more"
+    count: 3               # click it up to 3 times
+  - kind: scroll
+    selector: body         # scroll to the bottom, N times (infinite scroll)
+    count: 2
+  - kind: wait_for
+    selector: "article.product"   # pause until this appears (page default timeout)
+```
+
+`wait_for` is the deterministic way to handle slow-rendering content —
+prefer it over scrolling when the target is known. A config declaring
+`page_actions` without `requires_js: true` is rejected at load time (the
+actions would otherwise be silently ignored).

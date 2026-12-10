@@ -25,7 +25,8 @@ ports/                      Protocol seams: queue, storage, limiter, fetcher, va
        │                    quarantine gate
        ├── pipeline/        worker (per-URL state machine), scheduler, stages
        ├── queue/           memory (default) or arq/Redis (distributed)
-       ├── storage/         SQLAlchemy async repositories + alembic
+       ├── storage/         SQLAlchemy async repositories (Postgres + SQLite),
+       │                    alembic migrations (Postgres)
        └── monitoring/      structlog JSON, prometheus, OTel, metrics server
 ```
 
@@ -53,6 +54,24 @@ Retry contract: ONLY 429/500/502/503/timeouts are retried (Retry-After
 honoured, exponential + jitter). 404/403 mark the URL DEAD. Validation
 failures go to quarantine, never back into the queue. Storage outages
 requeue the job with backoff — no job is ever dropped.
+
+## Storage backends
+
+Everything above the repository sees only the `StorageRepository`
+protocol — the backend is chosen by the `SPIDERFORGE_DATABASE_URL`
+scheme:
+
+- **Postgres** (`postgresql+asyncpg://`, the default): production
+  backend, migrations via alembic, JSONB columns.
+- **SQLite** (`sqlite+aiosqlite:///path.db`): one shared implementation,
+  schema created on startup (no migrations). For tests, one-box smoke
+  crawls, and small deployments — a full pipeline run needs nothing but
+  the database file. Numeric-stat deviation is computed in Python here
+  (SQLite has no `stddev`); everything else is portable SQL.
+
+The litmus suite proves both: check (a) runs the one-site smoke on
+Postgres, check (g) runs the same crawl on SQLite with no Postgres
+running.
 
 ## Rate limiting (politeness core)
 

@@ -46,6 +46,18 @@ log = slog.get_logger("worker")
 ContentStage = Callable[[FetchResult, SiteConfig, CrawlState], Awaitable[CrawlState]]
 
 
+def pick_proxy(config: SiteConfig, cursor: int) -> tuple[str | None, int]:
+    """Round-robin per-site proxy selection: (proxy_url, next_cursor).
+
+    Returns (None, cursor) when the site has no proxy config — direct
+    connections remain the default.
+    """
+    if config.proxy is None:
+        return None, cursor
+    urls = config.proxy.urls
+    return urls[cursor % len(urls)], cursor + 1
+
+
 class CrawlWorker:
     def __init__(
         self,
@@ -72,6 +84,7 @@ class CrawlWorker:
         self._content_stage = content_stage or self._persist_content_stage
         self._discovery = discovery
         self._plugin_discovery = plugin_discovery
+        self._proxy_cursors: dict[str, int] = {}
         self._concurrency = concurrency
         self._storage_backoff_s = storage_backoff_s
 
@@ -110,8 +123,13 @@ class CrawlWorker:
             url=job.url, site_slug=job.site_slug
         )
 
+        # One proxy per job (round-robin across the site's proxy list);
+        # robots.txt goes through the same transport as the fetch itself.
+        proxy, cursor = pick_proxy(config, self._proxy_cursors.get(job.site_slug, 0))
+        self._proxy_cursors[job.site_slug] = cursor
+
         if config.respect_robots and not await self._robots.allowed(
-            job.url, user_agent=config.user_agent
+            job.url, user_agent=config.user_agent, proxy=proxy
         ):
             await self._skip_disallowed(config, state)
             return
@@ -125,7 +143,7 @@ class CrawlWorker:
             await self._limiter.acquire(domain)
             t0 = time.monotonic()
             try:
-                result = await fetcher.fetch(self._request(job, config, state))
+                result = await fetcher.fetch(self._request(job, config, state, proxy=proxy))
                 latency_ms = (time.monotonic() - t0) * 1000.0
                 await self._limiter.release(domain, True, result.status_code, latency_ms)
                 self._observe_fetch(config.slug, result.status_code, latency_ms)
@@ -209,7 +227,14 @@ class CrawlWorker:
         return self._static
 
     @staticmethod
-    def _request(job: CrawlJob, config: SiteConfig, state: CrawlState) -> FetchRequest:
+    def _request(
+        job: CrawlJob,
+        config: SiteConfig,
+        state: CrawlState,
+        *,
+        proxy: str | None,
+    ) -> FetchRequest:
+        auth = config.auth
         return FetchRequest(
             url=job.url,
             site_slug=job.site_slug,
@@ -218,6 +243,10 @@ class CrawlWorker:
             timeout_s=config.request_timeout_s,
             requires_js=config.requires_js,
             headers=config.headers,
+            cookies=list(auth.cookies) if auth else [],
+            login=auth.login if auth else None,
+            page_actions=list(config.page_actions),
+            proxy=proxy,
         )
 
     @staticmethod
