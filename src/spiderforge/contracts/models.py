@@ -232,6 +232,23 @@ class LoginConfig(BaseModel):
     session_ttl_s: float = Field(default=900, gt=0)
 
 
+class PageActionConfig(BaseModel):
+    """One browser interaction, executed in order before extraction.
+
+    ``click`` presses the selector (a "load more" button, a tab) up to
+    ``count`` times; ``scroll`` scrolls to the bottom ``count`` times
+    (infinite-scroll feeds); ``wait_for`` pauses until the selector
+    exists (content that appears after a delay). Browser-only — the
+    loader rejects page_actions on sites without ``requires_js``.
+    """
+
+    model_config = _CONFIG
+
+    kind: Literal["click", "scroll", "wait_for"]
+    selector: str
+    count: int = Field(default=1, ge=1)  # clicks or scrolls
+
+
 class AuthConfig(BaseModel):
     """Optional authentication for login-walled or session-gated sites.
 
@@ -315,6 +332,7 @@ class SiteConfig(BaseModel):
     fields: list[FieldSpec] = Field(min_length=1)
     parser_plugin: str | None = None  # exotic sites only — keep core untouched
     discovery: DiscoveryConfig | None = None  # link following, off by default
+    page_actions: list[PageActionConfig] = Field(default_factory=list)  # requires_js
 
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)
@@ -350,6 +368,9 @@ class FetchRequest(BaseModel):
     # implies requires_js).
     cookies: list[AuthCookie] = Field(default_factory=list)
     login: LoginConfig | None = None
+    # Browser interactions executed after navigation, before extraction
+    # (site config guarantees page_actions implies requires_js).
+    page_actions: list[PageActionConfig] = Field(default_factory=list)
 
 
 class FetchResult(BaseModel):

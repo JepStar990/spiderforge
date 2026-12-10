@@ -106,6 +106,33 @@ auth:
         with pytest.raises(ConfigError, match=r"auth\.login requires requires_js"):
             load_site_config(site)
 
+    def test_page_actions_without_requires_js_rejected(self, tmp_path) -> None:
+        site = self._write_site(
+            tmp_path,
+            """
+page_actions:
+  - kind: click
+    selector: "#load-more"
+""",
+        )
+        with pytest.raises(ConfigError, match="page_actions requires requires_js"):
+            load_site_config(site)
+
+    def test_page_actions_with_requires_js_loads(self, tmp_path) -> None:
+        site = self._write_site(
+            tmp_path,
+            """
+requires_js: true
+page_actions:
+  - kind: scroll
+    selector: body
+    count: 3
+""",
+        )
+        cfg = load_site_config(site)
+        assert len(cfg.page_actions) == 1
+        assert cfg.page_actions[0].count == 3
+
     def test_login_with_requires_js_loads(self, tmp_path) -> None:
         site = self._write_site(
             tmp_path,

@@ -232,3 +232,27 @@ browser_timeout_s: 30.0
 Static fetch remains the default (fast, conditional GETs). JS sites use
 Playwright with a bounded pool and rely on content-hash skipping for
 incremental crawls.
+
+### Page actions (browser-only)
+
+Content behind "load more" buttons, tabs, or infinite scroll is
+unreachable after plain rendering. Declare `page_actions` — browser
+interactions executed **in order** after navigation, before extraction:
+
+```yaml
+requires_js: true          # required — actions run in the browser only
+page_actions:
+  - kind: click
+    selector: "button.load-more"
+    count: 3               # click it up to 3 times
+  - kind: scroll
+    selector: body         # scroll to the bottom, N times (infinite scroll)
+    count: 2
+  - kind: wait_for
+    selector: "article.product"   # pause until this appears (page default timeout)
+```
+
+`wait_for` is the deterministic way to handle slow-rendering content —
+prefer it over scrolling when the target is known. A config declaring
+`page_actions` without `requires_js: true` is rejected at load time (the
+actions would otherwise be silently ignored).

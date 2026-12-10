@@ -91,6 +91,10 @@ class PlaywrightFetcher:
                     raise PermanentFetchError(
                         request.url, f"permanent HTTP {status}", status_code=status
                     )
+                # Configured interactions (load-more buttons, tabs,
+                # infinite scroll) run before the DOM is captured.
+                if request.page_actions:
+                    await self._run_actions(page, request)
                 body = (await page.content()).encode()
         except PlaywrightTimeout as exc:
             raise FetchTimeoutError(request.url, "render timeout") from exc
@@ -108,6 +112,31 @@ class PlaywrightFetcher:
             content_hash=hashlib.sha256(body).hexdigest(),
             fetch_ms=(time.monotonic() - start) * 1000.0,
         )
+
+    # ------------------------------------------------------------ actions
+
+    @staticmethod
+    async def _run_actions(page: Page, request: FetchRequest) -> None:
+        """Execute the site's configured page actions, in declaration order."""
+        for action in request.page_actions:
+            if action.kind == "click":
+                for _ in range(action.count):
+                    await page.click(action.selector)
+            elif action.kind == "scroll":
+                for _ in range(action.count):
+                    await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                    # Give lazy-load handlers a beat to fetch before the
+                    # next scroll or the DOM capture.
+                    await page.wait_for_timeout(250)
+            else:  # wait_for
+                await page.wait_for_selector(action.selector)
+            log.debug(
+                "page_action",
+                site=request.site_slug,
+                kind=action.kind,
+                selector=action.selector,
+                count=action.count,
+            )
 
     # ------------------------------------------------------------ auth
 
