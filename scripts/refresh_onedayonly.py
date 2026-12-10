@@ -26,7 +26,7 @@ from parsel import Selector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from spiderforge.config import SiteRegistry  # noqa: E402
+from spiderforge.config import SiteRegistry
 
 DEFAULT_CONFIG = "configs/sites/onedayonly.yaml"
 DEFAULT_HOMEPAGE = "https://www.onedayonly.co.za/"
