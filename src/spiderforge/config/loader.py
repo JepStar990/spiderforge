@@ -38,6 +38,11 @@ def load_site_config(path: Path) -> SiteConfig:
     if not config.urls and not config.sitemap_urls:
         raise ConfigError(f"{path}: no urls/sitemap_urls declared")
 
+    if config.page_actions and not config.requires_js:
+        # Page actions run in the browser only — silently ignoring them on
+        # a static-fetched site would hide a broken config.
+        raise ConfigError(f"{path}: page_actions requires requires_js: true")
+
     if config.auth is not None:
         # A login flow is a browser interaction — the static fetcher has no
         # way to run it, so the combination is always a config mistake.

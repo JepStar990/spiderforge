@@ -221,6 +221,7 @@ class CrawlWorker:
             headers=config.headers,
             cookies=list(auth.cookies) if auth else [],
             login=auth.login if auth else None,
+            page_actions=list(config.page_actions),
         )
 
     @staticmethod

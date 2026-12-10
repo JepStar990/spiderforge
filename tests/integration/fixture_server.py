@@ -40,6 +40,9 @@ class FixtureServer:
         self.app.router.add_get("/page/mutable", self._mutable)
         self.app.router.add_get("/page/broken", self._broken)
         self.app.router.add_get("/page/js", self._js)
+        self.app.router.add_get("/page/js-click", self._js_click)
+        self.app.router.add_get("/page/js-late", self._js_late)
+        self.app.router.add_get("/page/js-scroll", self._js_scroll)
         self.app.router.add_get("/page/cookies", self._cookie_echo)
         self.app.router.add_get("/page/auth-gated", self._auth_gated)
         self.app.router.add_get("/login", self._login_page)
@@ -139,6 +142,64 @@ class FixtureServer:
       '<span class="byline">JS Author</span>' +
       '<time datetime="2026-02-01">Feb 1, 2026</time>' +
       '<div class="content">This content does not exist in the raw HTML.</div></article>';
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_click(self, request: web.Request) -> web.Response:
+        """Content appears only after a click on the load-more button."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Click Page</title></head>
+<body>
+  <div id="container"></div>
+  <button id="load-more">Load more</button>
+  <script>
+    document.getElementById("load-more").addEventListener("click", function () {
+      document.getElementById("container").innerHTML =
+        '<article data-id="js-2"><h1>Loaded by Click</h1></article>';
+    });
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_late(self, request: web.Request) -> web.Response:
+        """Content appears on its own after a delay — wait_for territory."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Late Page</title></head>
+<body>
+  <div id="container"></div>
+  <script>
+    setTimeout(function () {
+      document.getElementById("container").innerHTML =
+        '<article data-id="js-3"><h1>Arrived Late</h1></article>';
+    }, 500);
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_scroll(self, request: web.Request) -> web.Response:
+        """Lazy content that only loads when the page scrolls to the bottom."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Scroll Page</title></head>
+<body>
+  <div style="height: 2400px">tall spacer</div>
+  <div id="extra"></div>
+  <script>
+    window.addEventListener("scroll", function () {
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 20) {
+        document.getElementById("extra").innerHTML =
+          '<h1>Scrolled into View</h1>';
+      }
+    });
   </script>
 </body></html>""",
             content_type="text/html",
