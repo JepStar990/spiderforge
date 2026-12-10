@@ -35,6 +35,7 @@ from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline.discovery import LinkDiscovery
+from spiderforge.pipeline.plugin_discovery import PluginDiscovery
 from spiderforge.pipeline.scheduler import make_seed_due_at
 from spiderforge.ports import Fetcher, QueueBackend, RateLimiter, StorageRepository
 
@@ -57,6 +58,7 @@ class CrawlWorker:
         browser_fetcher: Fetcher | None = None,
         content_stage: ContentStage | None = None,
         discovery: LinkDiscovery | None = None,
+        plugin_discovery: PluginDiscovery | None = None,
         concurrency: int = 4,
         storage_backoff_s: float = 5.0,
     ) -> None:
@@ -69,6 +71,7 @@ class CrawlWorker:
         self._browser = browser_fetcher
         self._content_stage = content_stage or self._persist_content_stage
         self._discovery = discovery
+        self._plugin_discovery = plugin_discovery
         self._concurrency = concurrency
         self._storage_backoff_s = storage_backoff_s
 
@@ -174,6 +177,11 @@ class CrawlWorker:
         # New jobs inherit the site's rate limit when they are fetched.
         if self._discovery is not None:
             await self._discovery.discover(result, config)
+
+        # Optional plugin discovery: the site's parser plugin may add
+        # frontier URLs of its own (same guardrails, same rate limit).
+        if self._plugin_discovery is not None:
+            await self._plugin_discovery.discover(result, config)
 
     # ------------------------------------------------------------ stages
 

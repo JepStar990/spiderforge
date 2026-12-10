@@ -71,6 +71,16 @@ class StorageRepository(Protocol):
     async def set_shadow_stats(self, site_slug: str, stats: dict[str, int]) -> None: ...
 
 
+class CrawlStateLookup(Protocol):
+    """The narrow storage surface discovery needs: is this URL already known?
+
+    Both link discovery and plugin discovery take this instead of the full
+    repository, which keeps them testable without a database.
+    """
+
+    async def get_state(self, url: str) -> CrawlState | None: ...
+
+
 class RateLimiter(Protocol):
     """Per-domain admission control: token bucket + AIMD + circuit breaker."""
 

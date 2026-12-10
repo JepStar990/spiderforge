@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from parsel import Selector
 
-from spiderforge.contracts.models import SelectorStrategy
+from spiderforge.contracts.models import SelectorStrategy, SiteConfig
 from spiderforge.monitoring import logging as slog
 
 if TYPE_CHECKING:
@@ -38,6 +38,23 @@ class SiteParserPlugin:
     ) -> str | None:
         """Resolve a field for the given strategy name. None = failed."""
         del strategy, page, item_scope, item_json
+        return None
+
+    def discover_urls(
+        self,
+        page: ParsedPage,
+        config: SiteConfig,
+    ) -> list[str] | None:
+        """Optional crawling hook: URLs this plugin wants enqueued.
+
+        Called by the worker after every processed page when the site
+        config names this plugin. Returned hrefs may be relative (they are
+        resolved against the fetched page); core keeps the frontier
+        guardrails — same-site http(s) only, fragments stripped, URLs
+        already known to ``crawl_state`` never re-enqueued. None (the
+        default) means the plugin has nothing to add.
+        """
+        del page, config
         return None
 
 
