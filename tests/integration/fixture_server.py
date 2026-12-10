@@ -40,6 +40,10 @@ class FixtureServer:
         self.app.router.add_get("/page/mutable", self._mutable)
         self.app.router.add_get("/page/broken", self._broken)
         self.app.router.add_get("/page/js", self._js)
+        self.app.router.add_get("/page/cookies", self._cookie_echo)
+        self.app.router.add_get("/page/auth-gated", self._auth_gated)
+        self.app.router.add_get("/login", self._login_page)
+        self.app.router.add_post("/login", self._login_submit)
         self.app.router.add_get("/errors/transient", self._transient)
         self.app.router.add_get("/errors/sustained", self._sustained)
         self.app.router.add_get("/rate-limited", self._rate_limited)
@@ -55,6 +59,7 @@ class FixtureServer:
         self.transient_failures_left = 0
         self.sustained_healthy = False
         self.robots_body = ""
+        self.login_count = 0
 
     # ------------------------------------------------------------ lifecycle
 
@@ -80,6 +85,7 @@ class FixtureServer:
         self.transient_failures_left = 0
         self.sustained_healthy = False
         self.robots_body = ""
+        self.login_count = 0
 
     # ------------------------------------------------------------ routes
 
@@ -137,6 +143,40 @@ class FixtureServer:
 </body></html>""",
             content_type="text/html",
         )
+
+    async def _cookie_echo(self, request: web.Request) -> web.Response:
+        """Echoes the Cookie header so auth-cookie tests can assert on it."""
+        return web.Response(text=f"cookie:{request.headers.get('Cookie', '')}")
+
+    async def _auth_gated(self, request: web.Request) -> web.Response:
+        if "session=letmein" not in (request.headers.get("Cookie") or ""):
+            return web.Response(status=403, text="login required")
+        return self._page(request, "Members Only", "Gated content.", "a-5")
+
+    async def _login_page(self, request: web.Request) -> web.Response:
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><body>
+  <form method="post" action="/login">
+    <input id="username" name="username">
+    <input id="password" name="password" type="password">
+    <button id="submit" type="submit">Sign in</button>
+  </form>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _login_submit(self, request: web.Request) -> web.Response:
+        self.login_count += 1
+        data = await request.post()
+        if data.get("username") == "tester" and data.get("password") == "correct-horse":
+            # aiohttp wants HTTP exceptions raised, not returned; the
+            # exception object carries the redirect response + cookie.
+            redirect = web.HTTPFound(location="/page/auth-gated")
+            redirect.set_cookie("session", "letmein")
+            raise redirect
+        return web.Response(status=401, text="bad credentials")
 
     async def _mutable(self, request: web.Request) -> web.Response:
         self.mutable_counter += 1
