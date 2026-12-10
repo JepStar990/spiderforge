@@ -12,35 +12,27 @@ No link is enqueued twice from one page, and no link already known to
 from __future__ import annotations
 
 from fnmatch import fnmatch
-from typing import Protocol
 from urllib.parse import urldefrag, urljoin, urlparse
 
 from parsel import Selector
 
 from spiderforge.contracts.models import (
     CrawlJob,
-    CrawlState,
     DiscoveryConfig,
     FetchResult,
     SiteConfig,
 )
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
-from spiderforge.ports import QueueBackend
+from spiderforge.ports import CrawlStateLookup, QueueBackend
 
 log = slog.get_logger("pipeline")
 
 _SCHEMES = {"http", "https"}
 
 
-class _CrawlStateLookup(Protocol):
-    """The storage surface discovery needs (keeps the flow testable)."""
-
-    async def get_state(self, url: str) -> CrawlState | None: ...
-
-
 class LinkDiscovery:
-    def __init__(self, storage: _CrawlStateLookup, queue: QueueBackend) -> None:
+    def __init__(self, storage: CrawlStateLookup, queue: QueueBackend) -> None:
         self._storage = storage
         self._queue = queue
 

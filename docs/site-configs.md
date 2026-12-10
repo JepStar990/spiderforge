@@ -87,6 +87,28 @@ Only same-site http(s) links are considered (fragments are stripped), and
 links already in `crawl_state` are never re-enqueued. Leave `discovery:`
 absent to keep exact-config crawling.
 
+## Parser plugins and the crawl frontier
+
+A site with `parser_plugin:` set can also extend the frontier from code.
+`SiteParserPlugin` subclasses may implement `discover_urls(page, config)`
+and return hrefs to enqueue after every processed page — the escape hatch
+for navigation that cannot be expressed with link selectors (exotic
+pagination, JS-built sibling links):
+
+```python
+class MySitePlugin(SiteParserPlugin):
+    def discover_urls(self, page, config):
+        return [a.attrib["href"] for a in page.selector.css("a.next-page")]
+```
+
+Return `None` (the default) to add nothing. Returned hrefs may be
+relative — they are resolved against the fetched page. Core keeps the
+guardrails: same-site http(s) only, fragments stripped, duplicates
+dropped, and URLs already in `crawl_state` never re-enqueued. Plugin
+URLs are NOT matched against the `discovery:` allow/deny globs — the
+plugin is trusted site-specific code — and the site's rate limit still
+applies when the jobs are fetched.
+
 ## Entity identity
 
 Two optional per-field flags give records identity handles for queries.

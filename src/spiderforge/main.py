@@ -153,7 +153,7 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.browser.fetcher import PlaywrightFetcher
     from spiderforge.browser.pool import BrowserPool
     from spiderforge.config import SiteRegistry
-    from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
+    from spiderforge.extraction import ExtractionEngine, PluginRegistry, SelectorHealthTracker
     from spiderforge.extraction.shadow import ShadowRunner
     from spiderforge.http.client import build_client
     from spiderforge.http.fetcher import StaticFetcher
@@ -161,6 +161,7 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.http.robots import RobotsCache
     from spiderforge.pipeline import CrawlWorker
     from spiderforge.pipeline.discovery import LinkDiscovery
+    from spiderforge.pipeline.plugin_discovery import PluginDiscovery
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
     from spiderforge.queue.memory import MemoryQueue
     from spiderforge.storage import PostgresRepository
@@ -187,7 +188,8 @@ def build_stack(settings: Settings) -> Stack:
     robots = RobotsCache(client)
 
     health = SelectorHealthTracker(storage)
-    extractor = ExtractionEngine(health=health)
+    plugins = PluginRegistry()  # shared: field extraction + plugin discovery
+    extractor = ExtractionEngine(health=health, plugins=plugins)
     validator = ContractValidator(storage)
     gate = QuarantineGate(storage)
     shadow = ShadowRunner(extractor, storage)
@@ -197,6 +199,7 @@ def build_stack(settings: Settings) -> Stack:
     browser_fetcher = PlaywrightFetcher(browser_pool)
 
     discovery = LinkDiscovery(storage, queue)
+    plugin_discovery = PluginDiscovery(plugins, storage, queue)
     worker = CrawlWorker(
         queue,
         storage,
@@ -207,6 +210,7 @@ def build_stack(settings: Settings) -> Stack:
         browser_fetcher=browser_fetcher,
         content_stage=stage,
         discovery=discovery,
+        plugin_discovery=plugin_discovery,
         concurrency=settings.worker_concurrency,
     )
     return Stack(
