@@ -341,7 +341,7 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                         await context.close()
                         await browser.close()
             merged = merge_evidence(static, rendered)
-            if merged["jsonld_name"] or merged["h1"] or merged["og_title"]:
+            if merged.get("jsonld_name") or merged.get("h1") or merged.get("og_title"):
                 break
 
     if not (merged.get("jsonld_name") or merged.get("h1") or merged.get("og_title")):
