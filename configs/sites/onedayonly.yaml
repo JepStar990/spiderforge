@@ -350,7 +350,7 @@ urls:
   - https://www.onedayonly.co.za/products/wireless-mouse-20261119
   - https://www.onedayonly.co.za/products/wood-and-silicone-shape-sorting-puzzle-20261118
   - https://www.onedayonly.co.za/products/wooden-christmas-tree-20261117
-crawl_interval_seconds: 86400  # daily deals change daily
+crawl_interval_seconds: 3600   # hourly snapshots: intra-day price changes, ~0.1 req/s average
 requires_js: false
 
 request_timeout_s: 30.0
