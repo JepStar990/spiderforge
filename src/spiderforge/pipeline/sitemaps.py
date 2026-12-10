@@ -6,7 +6,9 @@ indexes are followed one level deep (a URL list whose entries are
 mostly .xml files is treated as an index), and the resulting URLs are
 enqueued as discover jobs — deduped against ``crawl_state``, so the
 expansion is re-fetched daily but a URL is only ever crawled once per
-its schedule.
+its schedule. URLs outside the site's effective domains are dropped:
+a sitemap pointing at a sister property must not feed foreign pages
+into this site's extractors.
 
 The sitemap fetch itself is direct (not gated by robots.txt): the
 robots gate still applies to every page fetch the worker performs.
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import re
 import time
+from urllib.parse import urlparse
 
 import httpx
 
@@ -32,6 +35,28 @@ _TTL_S = 86400.0  # one expansion per site per day
 _INDEX_DEPTH = 1
 _LOC_RE = re.compile(r"<loc>([^<]+)</loc>")
 _SITEMAPISH_RE = re.compile(r"\.xml(\.gz)?$|sitemap", re.I)
+
+
+def on_site(url: str, domains: list[str]) -> bool:
+    """True when url's host is one of the site's domains or a subdomain.
+
+    Sitemaps sometimes point at a sister property (e.g. istore.co.za's
+    sitemap lists istorepreowned.co.za); crawling those under this site's
+    config would extract garbage with the wrong selectors. Leading www.
+    is ignored on both sides - it is a host convention, not a boundary.
+    """
+    host = (urlparse(url).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return any(
+        host == domain or host.endswith("." + domain)
+        for domain in (_strip_www(d) for d in domains if d)
+    )
+
+
+def _strip_www(host: str) -> str:
+    host = host.lower()
+    return host[4:] if host.startswith("www.") else host
 
 
 class SitemapIngestion:
@@ -79,6 +104,7 @@ class SitemapIngestion:
         found: list[str] = []
         for sitemap_url in config.sitemap_urls:
             found.extend(await self._fetch(sitemap_url, depth=0))
+        found = [u for u in found if on_site(u, config.effective_domains())]
         self._cache[config.slug] = (time.monotonic(), found)
         if not found:
             # A declared sitemap that yields nothing is a config/site

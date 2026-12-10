@@ -11,9 +11,11 @@ from scout_site import (
     config_yaml,
     find_category_links,
     find_product_links,
+    jsonld_product_urls,
     merge_evidence,
     product_evidence,
     product_score,
+    same_site,
 )
 
 SHOP_HTML = """
@@ -47,6 +49,32 @@ class TestFindProductLinks:
             "https://shop.example.com/products/rug",
             "https://shop.example.com/products/lamp",
             "https://shop.example.com/item/chair",
+        ]
+
+    def test_www_variant_links_count_as_same_site(self) -> None:
+        html = """<html><body>
+        <a href="/products/rug">rug</a>
+        <a href="https://www.shop.example.com/products/lamp">lamp</a>
+        <a href="https://other.example.com/products/stolen">stolen</a>
+        </body></html>"""
+        links = find_product_links(html, "https://shop.example.com")
+        assert links == [
+            "https://shop.example.com/products/rug",
+            "https://www.shop.example.com/products/lamp",
+        ]
+
+    def test_clean_shop_slugs_are_product_links(self) -> None:
+        html = """<html><body>
+        <a href="/shop-iphone-18-pro">Phone</a>
+        <a href="/ipad/shop-ipad-air">Tablet</a>
+        <a href="/shop">Shop root</a>
+        <a href="/shop-by-brand">Listing</a>
+        </body></html>"""
+        links = find_product_links(html, "https://shop.example.com")
+        assert links == [
+            "https://shop.example.com/shop-iphone-18-pro",
+            "https://shop.example.com/ipad/shop-ipad-air",
+            "https://shop.example.com/shop-by-brand",
         ]
 
 
@@ -97,7 +125,73 @@ class TestConfigYaml:
         assert "respect_robots: false" in text
 
 
+class TestSameSite:
+    def test_exact_host_and_subdomain(self) -> None:
+        origin = "https://www.istore.co.za"
+        assert same_site("https://www.istore.co.za/shop-x", origin)
+        assert same_site("https://deals.istore.co.za/shop-y", origin)
+
+    def test_sister_property_and_other_domains_are_off_site(self) -> None:
+        origin = "https://www.istore.co.za"
+        assert not same_site("https://istorepreowned.co.za/mac", origin)
+        assert not same_site("https://istore.co.za.evil.com/x", origin)
+        assert not same_site("https://istore.co.za@evil.com/x", origin)
+
+    def test_relative_urls_are_off_site(self) -> None:
+        assert not same_site("/shop-x", "https://www.istore.co.za")
+
+
+class TestJsonldProductUrls:
+    CATEGORY_HTML = """
+    <html><body>
+    <script type="application/ld+json">
+    {"@type": "WebSite", "name": "Shop"}
+    </script>
+    <script type="application/ld+json">
+    [{"@type": "Product", "name": "Mac mini M6",
+      "url": "https://www.shop.example.com/shop-mac-mini-m6",
+      "offers": {"price": "17999"}},
+     {"@type": "Product", "name": "Foreign",
+      "url": "https://elsewhere.example.com/p"},
+     {"@type": "BreadcrumbList", "url": "https://www.shop.example.com/about"}]
+    </script>
+    </body></html>
+    """
+
+    def test_harvests_same_site_product_urls(self) -> None:
+        urls = jsonld_product_urls(self.CATEGORY_HTML, "https://www.shop.example.com")
+        assert urls == ["https://www.shop.example.com/shop-mac-mini-m6"]
+
+    def test_no_product_graph_yields_nothing(self) -> None:
+        assert jsonld_product_urls("<html></html>", "https://www.shop.example.com") == []
+
+
 class TestCategoryTraversal:
+    def test_slug_fallback_covers_plain_nav_slugs(self) -> None:
+        html = """<html><body>
+        <a href="/mac">Mac</a>
+        <a href="/iphone">iPhone</a>
+        <a href="/login">Login</a>
+        <a href="/about">About</a>
+        <a href="/shop/shoes">Shoes</a>
+        </body></html>"""
+        links = find_category_links(html, "https://shop.example.com")
+        # Strong category matches first, then the slug fallback.
+        assert links == [
+            "https://shop.example.com/shop/shoes",
+            "https://shop.example.com/mac",
+            "https://shop.example.com/iphone",
+        ]
+
+    def test_slug_fallback_skips_assets_and_utility_paths(self) -> None:
+        html = """<html><body>
+        <a href="/styles.css">css</a>
+        <a href="/news">News</a>
+        <a href="/checkout">Checkout</a>
+        <a href="/contact">Contact</a>
+        </body></html>"""
+        assert find_category_links(html, "https://shop.example.com") == []
+
     def test_find_category_links(self) -> None:
         html = """<html><body>
         <a href="/collections/men">Men</a>

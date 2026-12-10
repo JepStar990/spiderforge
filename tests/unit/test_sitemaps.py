@@ -25,6 +25,16 @@ PAGES_XML = """<?xml version="1.0"?>
 <loc>https://shop.example.com/about</loc>
 </urlset>"""
 
+# A sitemap whose locs point at a sister property - crawling those under
+# this site's config would run the wrong selectors on foreign pages.
+SISTER_XML = """<?xml version="1.0"?>
+<urlset>
+<loc>https://shop.example.com/products/rug</loc>
+<loc>https://sister.example.com/products/bed</loc>
+<loc>https://deals.shop.example.com/products/desk</loc>
+<loc>https://shop.other.com/products/sofa</loc>
+</urlset>"""
+
 
 def make_site(sitemaps: list[str]) -> SiteConfig:
     return SiteConfig.model_validate(
@@ -110,6 +120,27 @@ class TestSitemapIngestion:
         async with httpx.AsyncClient() as client:
             ingestion = SitemapIngestion(client, FakeStorage(set()), FakeQueue())
             assert await ingestion.seed(make_site([])) == 0
+
+    async def test_off_site_locs_are_not_enqueued(self) -> None:
+        """Sister-property and other-domain locs must never become jobs."""
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(
+                return_value=httpx.Response(200, text=SISTER_XML)
+            )
+            async with httpx.AsyncClient() as client:
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, FakeStorage(set()), queue)
+                enqueued = await ingestion.seed(
+                    make_site(["https://shop.example.com/sitemap.xml"])
+                )
+
+        # Same-domain locs and subdomains of the site survive; a sister
+        # property (sister.example.com) and other domains do not.
+        assert enqueued == 2
+        assert {j.url for j in queue.jobs} == {
+            "https://shop.example.com/products/rug",
+            "https://deals.shop.example.com/products/desk",
+        }
 
     async def test_fetch_failure_yields_nothing(self) -> None:
         with respx.mock as router:

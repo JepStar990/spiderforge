@@ -1,12 +1,14 @@
 """Scout a site and emit a spiderforge config from LIVE evidence only.
 
 For one domain: check robots.txt stance, locate product URLs (sitemap
-first, then rendered category pages with lazy-load scrolling), and
-inspect sample product pages (static + rendered) for JSON-LD, h1,
-og:meta, and price elements. Emits a ready-to-validate site config
-when - and only when - the evidence supports one; otherwise prints the
-gap. Never guesses: a config field only exists if its selector was
-observed working on a real product page.
+first, then rendered home/category pages - hrefs plus Product JSON-LD
+graphs, with lazy-load scrolling), and inspect sample product pages
+(static + rendered) for JSON-LD, h1, og:meta, and price elements.
+Emits a ready-to-validate site config when - and only when - the
+evidence supports one; otherwise prints the gap. Never guesses: a
+config field only exists if its selector was observed working on a
+real product page. Sitemap locs outside the scouted domain (sister
+properties) are ignored throughout.
 
 Usage:
   uv run python scripts/scout_site.py <domain> [--slug name] [--out dir]
@@ -19,21 +21,33 @@ import asyncio
 import json
 import re
 import sys
+import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 import yaml
 from parsel import Selector
 from playwright.async_api import async_playwright
+from spiderforge.pipeline.sitemaps import on_site
 
 UA = "SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)"
 HEADERS = {"User-Agent": UA, "Accept": "text/html,*/*;q=0.9"}
 
 PRODUCT_LINK_RE = re.compile(
-    r"(/products?/|/product/|/item/|catalog/product/view|/[a-z0-9][a-z0-9-]{15,}/p(?:/|$)|/p/[A-Z0-9_]+)",
+    r"(/products?/|/product/|/item/|catalog/product/view|/[a-z0-9][a-z0-9-]{15,}/p(?:/|$)|/p/[A-Z0-9_]+|/shop-[a-z0-9][a-z0-9-]*)",
     re.I,
 )
 SITEMAPISH_RE = re.compile(r"\.xml(\.gz)?$|sitemap", re.I)
+CATEGORY_SLUG_RE = re.compile(r"^/[a-z0-9][a-z0-9-]{0,19}(?:/|$)")
+# Single-segment nav slugs that are never category pages - keeps the slug
+# fallback from burning discovery budget on utility pages.
+CATEGORY_SLUG_DENY = {
+    "about", "account", "blog", "cart", "careers", "checkout", "compare",
+    "contact", "faq", "help", "legal", "login", "logout", "news", "press",
+    "privacy", "returns", "search", "shipping", "store-locator", "stores",
+    "support", "terms", "wishlist",
+}
 RENDER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -48,7 +62,7 @@ def find_product_links(html: str, base: str) -> list[str]:
         if not PRODUCT_LINK_RE.search(href):
             continue
         url = href if href.startswith("http") else origin + href
-        if url.startswith(origin + "/") or url.startswith(origin.split("://", 1)[1]):
+        if same_site(url, origin):
             found.append(url)
     return list(dict.fromkeys(found))
 
@@ -56,6 +70,11 @@ def find_product_links(html: str, base: str) -> list[str]:
 CATEGORY_LINK_RE = re.compile(
     r"/(shop|collections|collection|catalog|department|departments|category|"
     r"categories|products)(/|$)", re.I)
+
+
+def same_site(url: str, origin: str) -> bool:
+    """True when url's host is the scouted host or one of its subdomains."""
+    return on_site(url, [urlparse(origin).hostname or ""])
 
 
 def find_category_links(html: str, base: str) -> list[str]:
@@ -66,9 +85,61 @@ def find_category_links(html: str, base: str) -> list[str]:
         if not CATEGORY_LINK_RE.search(href):
             continue
         url = href if href.startswith("http") else origin + href
-        if url.startswith(origin + "/"):
+        if same_site(url, origin):
             found.append(url)
+    # Fallback: single-segment nav slugs (/mac, /iphone) - storefronts
+    # whose nav never says "shop"/"category". Discovery tolerates the
+    # misses: a rendered page without products just contributes nothing.
+    for href in re.findall(r'href="([^"]+)"', html):
+        path = href.split("?", 1)[0]
+        if not CATEGORY_SLUG_RE.match(path):
+            continue
+        if path.strip("/").lower() in CATEGORY_SLUG_DENY:
+            continue
+        found.append(origin + href)
     return list(dict.fromkeys(found))
+
+
+def jsonld_product_urls(html: str, base: str) -> list[str]:
+    """Product URLs embedded in JSON-LD graphs.
+
+    Category pages often emit a full Product graph while linking to clean
+    slugs that no URL regex would call product-like - harvesting the graph
+    beats guessing at hrefs. Same-site only, absolute URLs only.
+    """
+    found: list[str] = []
+    for node in Selector(text=html).xpath(
+        '//script[@type="application/ld+json"]/text()'
+    ).getall():
+        try:
+            obj = json.loads(node)
+        except json.JSONDecodeError:
+            continue
+        items = obj if isinstance(obj, list) else obj.get("@graph", [obj])
+        for item in items:
+            if not isinstance(item, dict) or item.get("@type") != "Product":
+                continue
+            url = item.get("url")
+            if isinstance(url, str) and same_site(url, base):
+                found.append(url)
+    return list(dict.fromkeys(found))
+
+
+async def render_until_product_jsonld(page, budget_s: float = 15.0) -> str:
+    """Poll the rendered DOM until a Product JSON-LD block appears.
+
+    Slow XHR grids (Magento-likes) take 10s+ to inject their product
+    graph; a fixed short settle captures the page before it exists.
+    Returns the settled HTML.
+    """
+    deadline = time.monotonic() + budget_s
+    html = ""
+    while time.monotonic() < deadline:
+        html = await page.content()
+        if re.search(r'"@type"\s*:\s*"Product"', html):
+            break
+        await page.wait_for_timeout(2000)
+    return html or await page.content()
 
 
 def product_score(url: str) -> int:
@@ -77,6 +148,8 @@ def product_score(url: str) -> int:
     if re.search(r"/p(?:/|$)", url):
         score += 4
     if re.search(r"catalog/product/view", url):
+        score += 3
+    if re.search(r"/shop-[a-z0-9-]+", url, re.I):
         score += 3
     if re.search(r"(sku|id)[=/_-]?\d+", url, re.I):
         score += 2
@@ -230,12 +303,18 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                 locs = re.findall(r"<loc>([^<]+)</loc>", r.text)
                 if not locs:
                     continue
+                same = [loc for loc in locs if same_site(loc, origin)]
+                if not same:
+                    # A sitemap pointing entirely off-site (sister property)
+                    # is not declared and contributes nothing: it would
+                    # pollute evidence and runtime ingestion alike.
+                    continue
                 sitemaps.append(candidate)
-                productish = [loc for loc in locs if PRODUCT_LINK_RE.search(loc)]
+                productish = [loc for loc in same if PRODUCT_LINK_RE.search(loc)]
                 if productish:
                     product_urls.extend(productish)
-                elif sum(1 for loc in locs if SITEMAPISH_RE.search(loc)) <= len(locs) / 2:
-                    product_urls.extend(locs)
+                elif sum(1 for loc in same if SITEMAPISH_RE.search(loc)) <= len(same) / 2:
+                    product_urls.extend(same)
             except httpx.HTTPError:
                 continue
 
@@ -251,7 +330,9 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                         r2 = await client.get(sub)
                         locs = re.findall(r"<loc>([^<]+)</loc>", r2.text)
                         product_urls.extend(
-                            loc for loc in locs if PRODUCT_LINK_RE.search(loc)
+                            loc
+                            for loc in locs
+                            if PRODUCT_LINK_RE.search(loc) and same_site(loc, origin)
                         )
                         if product_urls:
                             break
@@ -272,8 +353,9 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                         await page.evaluate(
                             "window.scrollTo(0, document.body.scrollHeight)")
                         await page.wait_for_timeout(800)
-                    home_html = await page.content()
+                    home_html = await render_until_product_jsonld(page)
                     product_urls.extend(find_product_links(home_html, origin))
+                    product_urls.extend(jsonld_product_urls(home_html, origin))
                     if len(product_urls) < 5:
                         for category in find_category_links(home_html, origin)[:3]:
                             try:
@@ -283,8 +365,11 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                                     await page.evaluate(
                                         "window.scrollTo(0, document.body.scrollHeight)")
                                     await page.wait_for_timeout(900)
+                                cat_html = await render_until_product_jsonld(page)
                                 product_urls.extend(
-                                    find_product_links(await page.content(), origin))
+                                    find_product_links(cat_html, origin))
+                                product_urls.extend(
+                                    jsonld_product_urls(cat_html, origin))
                                 if len(product_urls) >= 5:
                                     break
                             except Exception:
@@ -324,8 +409,9 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                     page = await context.new_page()
                     try:
                         await page.goto(url, wait_until="domcontentloaded", timeout=20000)
-                        # Wait for any content signal, then give slow XHR
-                        # grids a long settle before capturing the DOM.
+                        # Fast signal first, then poll until the Product
+                        # JSON-LD graph exists - slow XHR grids inject it
+                        # seconds after any h1/price element appears.
                         try:
                             await page.wait_for_selector(
                                 "h1, [class*='price'], script[type='application/ld+json']",
@@ -333,8 +419,9 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                             )
                         except Exception:
                             pass
-                        await page.wait_for_timeout(4500)
-                        rendered = product_evidence(await page.content())
+                        rendered = product_evidence(
+                            await render_until_product_jsonld(page)
+                        )
                     except Exception as exc:
                         print(f"  render warn {url[:60]}: {type(exc).__name__}")
                     finally:
