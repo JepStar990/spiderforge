@@ -1,0 +1,100 @@
+slug: edgars
+name: edgars.co.za
+version: 1
+schema_version: 1
+base_url: https://edgars.co.za
+urls:
+- https://www.edgars.co.za/products/fenty-softlit-naturally-luminous-foundation-1
+- https://www.edgars.co.za/products/sensai-cellular-performance-lotion-ii-limited-edit
+- https://www.edgars.co.za/products/chloe-nomade-nuit-degypte-eau-de-parfum
+- https://www.edgars.co.za/products/tommy-girl-set-37438701-opt1
+- https://www.edgars.co.za/products/cartier-baiser-vole-giftset-37358701-opt1
+- https://www.edgars.co.za/products/ultimate-the-cream-c51626527
+- https://www.edgars.co.za/products/girl-of-now-forever-eau-de-parfum-c32964463
+- https://www.edgars.co.za/products/donna-eau-de-parfum-c35939834
+- https://www.edgars.co.za/products/valentina-eau-de-parfum-c35949376
+- https://www.edgars.co.za/products/uomo-intense-eau-de-parfum-c35949406
+- https://www.edgars.co.za/products/libre-eau-de-parfum-c36049557
+- https://www.edgars.co.za/products/the-only-one-eau-de-parfum-intense-c36159808
+- https://www.edgars.co.za/products/poison-girl-eau-de-parfum-c20395728
+- https://www.edgars.co.za/products/j-adore-eau-de-toilette-c21901120
+- https://www.edgars.co.za/products/poison-girl-eau-de-toilette-c25534335
+- https://www.edgars.co.za/products/one-essential-skin-boosting-super-serum-c27736695
+- https://www.edgars.co.za/products/sauvage-eau-de-parfum-c29481813
+- https://www.edgars.co.za/products/hypnotic-poison-eau-de-parfum-c57243549
+- https://www.edgars.co.za/products/sauvage-eau-de-toilette-c63216523
+- https://www.edgars.co.za/products/jadore-eau-de-parfum-c85009085
+- https://www.edgars.co.za/products/pure-game-eau-de-toilette-c28409892
+- https://www.edgars.co.za/products/advanced-ceramide-capsules-daily-youth-restoring-face-serum-c26427206
+- https://www.edgars.co.za/products/pretty-eau-de-parfum-c32332858
+- https://www.edgars.co.za/products/fashion-ladies-mocha-cycling-shorts-shaper-black-c3365386001
+- https://www.edgars.co.za/products/fashion-ladies-seamless-cami-white-c2550656001
+- https://www.edgars.co.za/products/mens-shirt-white-c2692316501
+- https://www.edgars.co.za/products/mens-jockey-cell-vest-white-c9089136801
+- https://www.edgars.co.za/products/mens-2-pack-eyelet-vest-blackgrey-c5048638101
+- https://www.edgars.co.za/products/mens-chuck-taylor-low-top-navy-c2471758401
+- https://www.edgars.co.za/products/mens-nu-basic-golfer-grey-c23523806
+- https://www.edgars.co.za/products/ladies-all-star-core-low-cut-sneaker-white-c2471339201
+- https://www.edgars.co.za/products/2-pack-sleeveless-vest-white-c3286592901
+- https://www.edgars.co.za/products/mens-2-pack-vest-white-c5604777001
+- https://www.edgars.co.za/products/ladies-light-grey-skinny-anklegrazer-denim-jean-c25689802
+- https://www.edgars.co.za/products/all-star-core-high-top-sneaker-white-c2471324401
+- https://www.edgars.co.za/products/black-high-waisted-skinny-denim-jean-c25688201
+- https://www.edgars.co.za/products/dark-wash-ink-high-waisted-skinny-denim-jean-c25688203
+- https://www.edgars.co.za/products/light-wash-high-waisted-skinny-denim-jean-c25688204
+- https://www.edgars.co.za/products/ladies-black-push-up-skinny-denim-jean-c25689001
+- https://www.edgars.co.za/products/ladies-dark-wash-ink-push-up-skinny-denim-jean-c25689002
+sitemap_urls:
+- https://edgars.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

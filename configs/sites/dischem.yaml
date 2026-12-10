@@ -1,0 +1,88 @@
+slug: dischem
+name: dischem.co.za
+version: 1
+schema_version: 1
+base_url: https://dischem.co.za
+urls:
+- https://www.dischem.co.za/shop-by-department/brands/p/phyto-andro
+- https://www.dischem.co.za/shop-by-department/brands/p/protifar
+- https://www.dischem.co.za/shop-by-department/brands/p/pepticate
+- https://www.dischem.co.za/shop-by-department/brands/p/probetix
+- https://www.dischem.co.za/shop-by-department/brands/p/pharmafrance
+- https://www.dischem.co.za/shop-by-department/brands/p/pro-b5
+- https://www.dischem.co.za/shop-by-department/brands/p/paw-paw
+- https://www.dischem.co.za/shop-by-department/brands/p/peptamen
+- https://www.dischem.co.za/shop-by-department/brands/p/peanut-butter-max
+- https://www.dischem.co.za/shop-by-department/brands/p/paingone
+- https://www.dischem.co.za/shop-by-department/brands/p/promune
+- https://www.dischem.co.za/shop-by-department/brands/p/prozen
+- https://www.dischem.co.za/shop-by-department/brands/p/pestrol
+- https://www.dischem.co.za/shop-by-department/brands/p/pynmed
+- https://www.dischem.co.za/shop-by-department/brands/p/premarin
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/face
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/cheeks
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/eyes
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/lips
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/face/foundation
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/face/powders
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/cheeks/blush
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/eyes/mascara
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/eyes/eyeshadow
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/eyes/eye-liners
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/lips/lipstick
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/lips/lipgloss-stain
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/lips/lip-liners
+- https://www.dischem.co.za/shop-by-department/brands/p/palladio/eyes/eyebrow-pencil
+- https://www.dischem.co.za/shop-by-department/brands/p/premium
+- https://www.dischem.co.za/shop-by-department/brands/p/profero
+- https://www.dischem.co.za/shop-by-department/brands/p/pickle-juice
+- https://www.dischem.co.za/shop-by-department/brands/p/purgolene
+- https://www.dischem.co.za/shop-by-department/brands/p/pakmed
+- https://www.dischem.co.za/shop-by-department/brands/p/perlier
+- https://www.dischem.co.za/shop-by-department/brands/p/pjur
+- https://www.dischem.co.za/shop-by-department/brands/p/p10
+- https://www.dischem.co.za/shop-by-department/brands/p/pure-protect
+- https://www.dischem.co.za/shop-by-department/brands/p/pink-sugar
+- https://www.dischem.co.za/shop-by-department/brands/p/plum-baby
+sitemap_urls:
+- https://dischem.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

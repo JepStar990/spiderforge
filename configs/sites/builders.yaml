@@ -1,0 +1,79 @@
+slug: builders
+name: builders.co.za
+version: 1
+schema_version: 1
+base_url: https://builders.co.za
+urls:
+- https://www.builders.co.za/
+- https://www.builders.co.za/cat/01
+- https://www.builders.co.za/cat/02
+- https://www.builders.co.za/cat/03
+- https://www.builders.co.za/cat/04
+- https://www.builders.co.za/cat/05
+- https://www.builders.co.za/cat/06
+- https://www.builders.co.za/cat/07
+- https://www.builders.co.za/calculators-occ
+- https://www.builders.co.za/cat/08
+- https://www.builders.co.za/cat/09
+- https://www.builders.co.za/cat/10
+- https://www.builders.co.za/cat/11
+- https://www.builders.co.za/cat/12
+- https://www.builders.co.za/cat/13
+- https://www.builders.co.za/kitchen-design-occ
+- https://www.builders.co.za/cat/14
+- https://www.builders.co.za/cat/15
+- https://www.builders.co.za/cat/16
+- https://www.builders.co.za/store-finder
+- https://www.builders.co.za/cashbacks-discounts-credits
+- https://www.builders.co.za/builders-30-day-trade-account-occ
+- https://www.builders.co.za/builders-store-card-occ
+- https://www.builders.co.za/retail-loans-occ
+- https://www.builders.co.za/home-improvement-loans
+- https://www.builders.co.za/builders-cash-loans-occ
+- https://www.builders.co.za/installation-services-occ
+- https://www.builders.co.za/Installations/Bathroom-%26-Plumbing-Installation/c/Bathroom%20%26%20Plumbing%20Installation
+- https://www.builders.co.za/installation/Door-and-Security-Installation/c/Door-and-Security-Installation
+- https://www.builders.co.za/Installations/Water-Tanks-Installation/c/Water%20Tanks%20Installation
+- https://www.builders.co.za/Installations/Flatpack-Furniture-Installation/c/Flatpack%20Furniture%20Installation
+- https://www.builders.co.za/Installations/Appliances-Installation/c/Appliances%20Installation
+- https://www.builders.co.za/installation/Pool-and-Outdoor-Installation/c/Pool-and-Outdoor-Installation
+- https://www.builders.co.za/installation/Gas-Installation/c/Gas-Installation
+- https://www.builders.co.za/in-store-services-occ
+- https://www.builders.co.za/board-cutting-occ
+- https://www.builders.co.za/pool-water-analysis-occ
+- https://www.builders.co.za/key-cutting-occ
+- https://www.builders.co.za/paint-mixing-tinting
+- https://www.builders.co.za/product-finder-occ
+sitemap_urls:
+- https://builders.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

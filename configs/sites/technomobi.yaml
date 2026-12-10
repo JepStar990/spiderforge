@@ -1,0 +1,100 @@
+slug: technomobi
+name: technomobi.co.za
+version: 1
+schema_version: 1
+base_url: https://technomobi.co.za
+urls:
+- https://www.technomobi.co.za/products/snug-mfi-lighting-cable-1-2m-white-white
+- https://www.technomobi.co.za/products/technomobi-snug-3-5mm-audio-cable-1-5-meters-black
+- https://www.technomobi.co.za/products/skullcandy-jib-in-ear-headset-with-mic-red-black
+- https://www.technomobi.co.za/products/volkano-impulse-series-bluetooth-headphones-red
+- https://www.technomobi.co.za/products/snug-charge-sync-cable-lightning-to-type-c-18w-1-2m-white
+- https://www.technomobi.co.za/products/technomobi-snug-hdmi-cable-with-ethernet-v2-0-2m-black
+- https://www.technomobi.co.za/products/apple-earpods-with-lightning-connector
+- https://www.technomobi.co.za/products/body-glove-tempered-glass-apple-iphone-11-pro-xs-x-screen-protector-clear
+- https://www.technomobi.co.za/products/supanova-pompom-ladies-laptop-bag-black
+- https://www.technomobi.co.za/products/snug-usb-type-c-to-micro-usb-adapter
+- https://www.technomobi.co.za/products/volkano-diamond-series-usb-speaker-blue
+- https://www.technomobi.co.za/products/funko-pop-bobble-black-panther-black-panther
+- https://www.technomobi.co.za/products/volkano-falcon-series-headphones-with-mic-black
+- https://www.technomobi.co.za/products/technomobi-snug-usb-3-0-af-to-micro-usb-otg-black
+- https://www.technomobi.co.za/products/technomobi-snug-micro-hdmi-cable-tv-lead-black
+- https://www.technomobi.co.za/products/apple-lightning-to-usb-cable-1m
+- https://www.technomobi.co.za/products/body-glove-apple-iphone-11-2019-6-1-ghost-case-clear
+- https://www.technomobi.co.za/products/uag-samsung-galaxy-a50-scout-case-black
+- https://www.technomobi.co.za/products/technomobi-snug-usb-to-type-c-cable-1-2m-white-white
+- https://www.technomobi.co.za/products/snug-usb-to-micro-usb-cable-1-2m-white-white
+- https://www.technomobi.co.za/products/snug-usb-to-type-c-cable-1-2m
+- https://www.technomobi.co.za/products/volkano-impulse-series-bluetooth-headphones-black
+- https://www.technomobi.co.za/products/piranha-ps4-charge-dock-usb
+- https://www.technomobi.co.za/products/volkano-falcon-series-headphones-with-mic-white
+- https://www.technomobi.co.za/products/cruzer-glide-usb-3-0-32gb
+- https://www.technomobi.co.za/products/skullcandy-jib-in-ear-earbuds-with-mic-white-black
+- https://www.technomobi.co.za/products/funko-pop-sonic-sonic-with-ring
+- https://www.technomobi.co.za/products/volkano-impulse-series-bluetooth-headphones-white
+- https://www.technomobi.co.za/products/technomobi-snug-hi-speed-usb-2-0-a-to-b-cable-3m-black
+- https://www.technomobi.co.za/products/pdp-level-1-chat-headset-for-ps4-lic
+- https://www.technomobi.co.za/products/skullcandy-jib-wireless-in-ear-earbuds-black
+- https://www.technomobi.co.za/products/toni-flair-wallet-case-apple-iphone-11-pro-black
+- https://www.technomobi.co.za/products/superfly-12000mah-powerbank
+- https://www.technomobi.co.za/products/toni-flair-wallet-case-apple-iphone-11-pro-max-black
+- https://www.technomobi.co.za/products/intouch-dual-car-charger-2-1a-white
+- https://www.technomobi.co.za/products/loopd-lightning-to-usb-cable-1-2m-white
+- https://www.technomobi.co.za/products/intouch-3-5mm-to-type-c-audio-adaptor-white
+- https://www.technomobi.co.za/products/protection-pro-ultra-film-nova-small-blank-each
+- https://www.technomobi.co.za/products/connex-connect-smart-wi-fi-door-window-sensor
+- https://www.technomobi.co.za/products/connex-connect-smart-wi-fi-universal-infrared-remote-control
+sitemap_urls:
+- https://technomobi.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

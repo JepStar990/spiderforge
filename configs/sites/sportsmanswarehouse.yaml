@@ -1,0 +1,79 @@
+slug: sportsmanswarehouse
+name: sportsmanswarehouse.co.za
+version: 1
+schema_version: 1
+base_url: https://sportsmanswarehouse.co.za
+urls:
+- https://www.sportsmanswarehouse.co.za/products/
+- https://www.sportsmanswarehouse.co.za/product/intex-double-quick-iii-hand-pump/
+- https://www.sportsmanswarehouse.co.za/product/wilson-pro-feel-string-vibration-dampener/
+- https://www.sportsmanswarehouse.co.za/product/punch-bag-hooks/
+- https://www.sportsmanswarehouse.co.za/product/springbok-acrowool-sandwich-cap/
+- https://www.sportsmanswarehouse.co.za/product/ashaway-supernick-xl-titanium-squash-string/
+- https://www.sportsmanswarehouse.co.za/product/wilson-sponge-racket-replacement-grip/
+- https://www.sportsmanswarehouse.co.za/product/wilson-racket-protective-tape/
+- https://www.sportsmanswarehouse.co.za/product/pvm-energy-bar/
+- https://www.sportsmanswarehouse.co.za/product/pvm-energy-bar-2/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-cure-c-cycle-puncture-kit-and-tools/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-cycle-repair-kit/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-puncture-repair-kit-with-tyre-levers/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-cycle-grease-teflon-tube/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-cycle-oil-125ml/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-citrus-degreasing-spray-400ml/
+- https://www.sportsmanswarehouse.co.za/product/weldtite-tf2-telfon-spray-400ml/
+- https://www.sportsmanswarehouse.co.za/product/body-sculpture-sauna-suit-large-extra-large/
+- https://www.sportsmanswarehouse.co.za/product/headstart-rugby-kicking-tees/
+- https://www.sportsmanswarehouse.co.za/product/wilson-sensation-tennis-string/
+- https://www.sportsmanswarehouse.co.za/product/wilson-sensation-strike-squash-string/
+- https://www.sportsmanswarehouse.co.za/product/lion-power-table-tennis-bat/
+- https://www.sportsmanswarehouse.co.za/product/head-ultratac-squash-replacement-grip/
+- https://www.sportsmanswarehouse.co.za/product/headstart-soccer-ball-bag/
+- https://www.sportsmanswarehouse.co.za/product/blue-steel-anti-chafe-cream-sport-cream/
+- https://www.sportsmanswarehouse.co.za/product/harrows-shaft-lock-system/
+- https://www.sportsmanswarehouse.co.za/product/nelco-shot-put-3kg-athletics-equipment/
+- https://www.sportsmanswarehouse.co.za/product/gu-energy-gel-sachets-21g-supplement/
+- https://www.sportsmanswarehouse.co.za/product/ashaway-powernick-squash-string/
+- https://www.sportsmanswarehouse.co.za/product/obo-ogo-pads/
+- https://www.sportsmanswarehouse.co.za/product/nelco-discus-black-rubber-1kg-athletics-equipment/
+- https://www.sportsmanswarehouse.co.za/product/camelbak-big-bite-valve/
+- https://www.sportsmanswarehouse.co.za/product/nelco-shot-put-4kg-athletics-equipment/
+- https://www.sportsmanswarehouse.co.za/product/fox40-classic-cmg-115db-whistle-finger-grip/
+- https://www.sportsmanswarehouse.co.za/product/prince-xx-lightning-squash-string/
+- https://www.sportsmanswarehouse.co.za/product/karakal-pu-super-racket-replacement-grip/
+- https://www.sportsmanswarehouse.co.za/product/wilson-pro-racket-overgrips/
+- https://www.sportsmanswarehouse.co.za/product/body-sculpture-power-band-set/
+- https://www.sportsmanswarehouse.co.za/product/nelco-discus-rubber-750g-athletics-equipment/
+- https://www.sportsmanswarehouse.co.za/product/usn-cramp-block-tablets-supplement/
+sitemap_urls:
+- https://sportsmanswarehouse.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

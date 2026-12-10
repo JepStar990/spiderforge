@@ -1,0 +1,100 @@
+slug: ackermans
+name: ackermans.co.za
+version: 1
+schema_version: 1
+base_url: https://ackermans.co.za
+urls:
+- https://www.ackermans.co.za/products/5-pack-comfort-briefs-red-sku-204790
+- https://www.ackermans.co.za/products/toughees-pre-girls-shoes-black-sku-800805029902
+- https://www.ackermans.co.za/products/tougheses-mens-shoes-black-sku-800801019903
+- https://www.ackermans.co.za/products/toughees-girls-shoes-black-sku-800804029904
+- https://www.ackermans.co.za/products/bfirst-mens-shoes-black-sku-800801019904
+- https://www.ackermans.co.za/products/bfirst-boys-shoes-black-sku-800802019904
+- https://www.ackermans.co.za/products/5-pack-space-briefs-grey-red-black-sku-204808
+- https://www.ackermans.co.za/products/abc-premium-junior-nappies-size-4-40s-sku-190290
+- https://www.ackermans.co.za/products/66cm-half-slip-black-sku-177376
+- https://www.ackermans.co.za/products/ripped-denim-jeans-light-blue-sku-200964
+- https://www.ackermans.co.za/products/pampers-size-2-active-baby-68s-sku-166577
+- https://www.ackermans.co.za/products/abc-premium-maxi-nappies-size-3-44s-sku-190280
+- https://www.ackermans.co.za/products/pure-glycerine-soap-150g-sku-169848
+- https://www.ackermans.co.za/products/spider-man-oral-travel-set-multi-sku-185796
+- https://www.ackermans.co.za/products/3-pack-knit-boxer-blue-sku-204798
+- https://www.ackermans.co.za/products/aqueous-cream-500ml-sku-178301
+- https://www.ackermans.co.za/products/johnsons-baby-jelly-fragrance-free-500ml-sku-178269
+- https://www.ackermans.co.za/products/3-pack-knit-boxer-red-and-navy-sku-204797
+- https://www.ackermans.co.za/products/3-pack-plain-briefs-blue-sku-204802
+- https://www.ackermans.co.za/products/ob-3pack-sport-socks-black-sku-205078
+- https://www.ackermans.co.za/products/abc-premium-mini-s1-60s-sku-190277
+- https://www.ackermans.co.za/products/3-pack-face-cloths-blue-white-sku-203989
+- https://www.ackermans.co.za/products/denim-jeans-grey-sku-204226
+- https://www.ackermans.co.za/products/pull-on-denim-shorts-dark-blue-sku-191797
+- https://www.ackermans.co.za/products/high-rise-skinny-denim-jean-blue-sku-203143
+- https://www.ackermans.co.za/products/plain-flip-flop-white-sku-193935
+- https://www.ackermans.co.za/products/plain-flip-flop-black-sku-193936
+- https://www.ackermans.co.za/products/short-sleeve-t-shirt-yellow-sku-203324
+- https://www.ackermans.co.za/products/epimax-body-cream-tub-400g-sku-106499
+- https://www.ackermans.co.za/products/bfirst-pre-girls-shoes-black-sku-800805029910
+- https://www.ackermans.co.za/products/johnsons-bedtime-soap-sku-133811
+- https://www.ackermans.co.za/products/johnsons-lotion-soap-sku-133812
+- https://www.ackermans.co.za/products/blueseal-vaseline-50ml-sku-125105
+- https://www.ackermans.co.za/products/johnson-johnson-regular-soap-sku-133815
+- https://www.ackermans.co.za/products/ead-tissue-oil-lip-balm-sku-151237
+- https://www.ackermans.co.za/products/nivea-rich-nourishing-body-cream-400ml-sku-136706
+- https://www.ackermans.co.za/products/ead-tissue-oil-soap-bar-100g-sku-151242
+- https://www.ackermans.co.za/products/gentle-magic-serum-sku-143864
+- https://www.ackermans.co.za/products/johnsons-baby-jelly-100ml-sku-168317
+- https://www.ackermans.co.za/products/ackermans-hydrating-jelly-10ml-sku-145322
+sitemap_urls:
+- https://ackermans.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
