@@ -8,7 +8,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
 from scout_site import (
+    api_evidence,
     config_yaml,
+    config_yaml_api,
+    derive_api_template,
     find_category_links,
     find_product_links,
     jsonld_product_urls,
@@ -133,6 +136,62 @@ class TestConfigYaml:
         text = config_yaml("shop", "shop.example.com", evidence,
                            ["https://x.example.com/p"], [], robots_disallows=True)
         assert "respect_robots: false" in text
+
+
+class TestApiSourceScout:
+    def test_derive_template_from_page_and_api_urls(self) -> None:
+        template, id_regex = derive_api_template(
+            "https://shop.example.com/socks/PLID211",
+            "https://api.shop.example.com/products/PLID211/details",
+        )
+        assert template == "https://api.shop.example.com/products/{id}/details"
+        import re
+
+        match = re.search(id_regex, "https://shop.example.com/socks/PLID211")
+        assert match is not None and match.group(1) == "PLID211"
+
+        # No shared token: cannot derive, must not guess.
+        assert (
+            derive_api_template(
+                "https://shop.example.com/category",
+                "https://api.shop.example.com/products/42",
+            )
+            is None
+        )
+
+    def test_api_evidence_keeps_only_verified_paths(self) -> None:
+        obj = {
+            "product": {
+                "name": "API Lamp",
+                "price": {"amount": "1299.00"},
+                "image": "https://cdn.example.com/x.png",
+            }
+        }
+        assert api_evidence(obj) == {
+            "name": "product.name",
+            "price": "product.price.amount",
+            "image": "product.image",
+        }
+        assert api_evidence({"foo": "bar"}) == {}
+
+    def test_api_config_emits_api_block_and_json_fields(self) -> None:
+        text = config_yaml_api(
+            "api-shop",
+            "shop.example.com",
+            ["https://shop.example.com/p/42"],
+            [],
+            False,
+            {
+                "product_url_template": "https://api.shop.example.com/products/{id}",
+                "id_regex": "/p/([0-9]+)",
+            },
+            {"name": "product.name", "price": "product.price.amount"},
+        )
+        assert "api:" in text
+        assert "product_url_template: https://api.shop.example.com/products/{id}" in text
+        assert "kind: json" in text
+        assert "name: price_cents" in text
+        assert "name: image" not in text  # no image evidence -> no image field
 
 
 class TestSameSite:
