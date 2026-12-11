@@ -446,6 +446,7 @@ class CrawlJob(BaseModel):
     url: str
     kind: Literal["discover", "refresh"] = "refresh"
     enqueued_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    attempts: int = 0  # fetch attempts so far; survives queue re-delivery
 
 
 class CrawlState(BaseModel):

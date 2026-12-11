@@ -1,9 +1,10 @@
 """The crawl worker — the per-URL state machine.
 
-One job walks: fetch (with selective retries) -> 304/hash skip -> content
-stage (extract/validate/store) -> terminal state. Every transition is
-persisted, so a crash resumes exactly where it stopped, and every outcome
-is logged + metered. Nothing fails silently.
+One job walks: fetch (one attempt per delivery; retryable failures are
+re-queued with backoff instead of sleeping in the slot) -> 304/hash skip
+-> content stage (extract/validate/store) -> terminal state. Every
+transition is persisted, so a crash resumes exactly where it stopped,
+and every outcome is logged + metered. Nothing fails silently.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from spiderforge.config.registry import SiteRegistry
 from spiderforge.contracts.errors import (
     CircuitOpenError,
     PermanentFetchError,
+    RetryableDefer,
     RetryableFetchError,
     StorageError,
 )
@@ -108,6 +110,11 @@ class CrawlWorker:
                 # Fail fast: the target is protected; try again later.
                 cooldown = await self._breaker_cooldown(job.site_slug)
                 await self._queue.nack(job, delay_s=cooldown)
+            except RetryableDefer as exc:
+                # Politeness without occupying the slot: the queue
+                # re-delivers after the backoff.
+                job.attempts += 1
+                await self._queue.nack(job, delay_s=exc.delay_s)
             except StorageError:
                 log.warning("storage_unavailable", delay_s=self._storage_backoff_s)
                 await self._queue.nack(job, delay_s=self._storage_backoff_s)
@@ -140,40 +147,39 @@ class CrawlWorker:
         policy = RetryPolicy(config.retry)
         fetcher = self._pick_fetcher(config)
 
-        result: FetchResult | None = None
-        for attempt in range(config.retry.max_retries + 1):
-            await self._limiter.acquire(domain)
-            t0 = time.monotonic()
-            try:
-                result = await fetcher.fetch(self._request(job, config, state, proxy=proxy))
-                latency_ms = (time.monotonic() - t0) * 1000.0
-                await self._limiter.release(domain, True, result.status_code, latency_ms)
-                self._observe_fetch(config.slug, result.status_code, latency_ms)
-                break
-            except RetryableFetchError as exc:
-                latency_ms = (time.monotonic() - t0) * 1000.0
-                await self._limiter.release(domain, False, exc.status_code, latency_ms)
-                self._observe_fetch(config.slug, exc.status_code, latency_ms)
-                if attempt >= config.retry.max_retries:
-                    metrics.FETCH_ERRORS.labels(config.slug, "retryable_exhausted").inc()
-                    await self._mark_error(state, config, f"retries exhausted: {exc}")
-                    return
-                delay = policy.delay_for(attempt, exc.retry_after)
-                metrics.RETRIES_TOTAL.labels(config.slug).inc()
-                log.warning("fetch_retryable", attempt=attempt, delay_s=round(delay, 2))
-                await asyncio.sleep(delay)
-            except PermanentFetchError as exc:
-                latency_ms = (time.monotonic() - t0) * 1000.0
-                # Target responded: this is URL-level failure, not target breakage.
-                await self._limiter.release(domain, True, exc.status_code, latency_ms)
-                self._observe_fetch(config.slug, exc.status_code, latency_ms)
-                if exc.status_code in (404, 403):
-                    await self._mark_dead(state, config, str(exc))
-                else:
-                    await self._mark_error(state, config, str(exc))
+        # One fetch attempt per delivery. A retryable failure re-queues the
+        # job with backoff (#51): the slot serves the next job immediately
+        # and the attempt counter on the job keeps retries bounded.
+        attempt = job.attempts
+        await self._limiter.acquire(domain)
+        t0 = time.monotonic()
+        try:
+            result = await fetcher.fetch(self._request(job, config, state, proxy=proxy))
+            latency_ms = (time.monotonic() - t0) * 1000.0
+            await self._limiter.release(domain, True, result.status_code, latency_ms)
+            self._observe_fetch(config.slug, result.status_code, latency_ms)
+        except RetryableFetchError as exc:
+            latency_ms = (time.monotonic() - t0) * 1000.0
+            await self._limiter.release(domain, False, exc.status_code, latency_ms)
+            self._observe_fetch(config.slug, exc.status_code, latency_ms)
+            if attempt >= config.retry.max_retries:
+                metrics.FETCH_ERRORS.labels(config.slug, "retryable_exhausted").inc()
+                await self._mark_error(state, config, f"retries exhausted: {exc}")
                 return
-
-        assert result is not None
+            delay = policy.delay_for(attempt, exc.retry_after)
+            metrics.RETRIES_TOTAL.labels(config.slug).inc()
+            log.warning("fetch_retryable", attempt=attempt, delay_s=round(delay, 2))
+            raise RetryableDefer(delay)
+        except PermanentFetchError as exc:
+            latency_ms = (time.monotonic() - t0) * 1000.0
+            # Target responded: this is URL-level failure, not target breakage.
+            await self._limiter.release(domain, True, exc.status_code, latency_ms)
+            self._observe_fetch(config.slug, exc.status_code, latency_ms)
+            if exc.status_code in (404, 403):
+                await self._mark_dead(state, config, str(exc))
+            else:
+                await self._mark_error(state, config, str(exc))
+            return
 
         # Incremental crawl: 304 -> nothing changed; hash-equal -> skip parse.
         if result.source == FetchSource.NOT_MODIFIED:
