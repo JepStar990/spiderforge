@@ -288,6 +288,21 @@ class ApiSourceConfig(BaseModel):
     body_template: str | None = None  # POST bodies: {id} substituted
 
 
+class ApiDiscoveryConfig(BaseModel):
+    """Harvest product page URLs from a site's open search/listing API.
+
+    SPA catalogs with no sitemap product URLs (issue #53): the scheduler
+    pages through the declared endpoint daily and enqueues unseen page
+    URLs. The normal crawl path takes over from there.
+    """
+
+    model_config = _CONFIG
+
+    url_template: str  # {page} substituted with 1..max_pages
+    url_field: str  # jmespath selecting URL paths in the response
+    max_pages: int = Field(default=3, ge=1, le=50)
+
+
 class AuthConfig(BaseModel):
     """Optional authentication for login-walled or session-gated sites.
 
@@ -372,6 +387,7 @@ class SiteConfig(BaseModel):
     auth: AuthConfig | None = None  # login-walled / session-gated sites
     proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
     api: ApiSourceConfig | None = None  # fetch JSON from the site's backend API
+    api_discovery: ApiDiscoveryConfig | None = None  # harvest page URLs from a search API
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
