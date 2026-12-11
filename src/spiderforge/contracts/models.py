@@ -339,6 +339,10 @@ class SiteConfig(BaseModel):
     # explicit permission or the site's robots.txt is broken beyond use.
     respect_robots: bool = True
 
+    # Keep every fetched body (HTML/JSON) for retroactive re-extraction.
+    # Off by exception only: sites whose pages are ephemeral noise.
+    retain_raw_html: bool = True
+
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)

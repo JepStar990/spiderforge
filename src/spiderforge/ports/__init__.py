@@ -70,6 +70,23 @@ class StorageRepository(Protocol):
     async def set_active_config(self, site_slug: str, config: SiteConfig) -> None: ...
     async def get_shadow_stats(self, site_slug: str) -> dict[str, int]: ...
     async def set_shadow_stats(self, site_slug: str, stats: dict[str, int]) -> None: ...
+    async def save_raw_page(
+        self,
+        site_slug: str,
+        url: str,
+        fetched_at: datetime,
+        content_hash: str,
+        content_type: str | None,
+        body: bytes,
+    ) -> bool:
+        """Persist one raw fetched body (compressed at rest). False when this
+        (url, content_hash) version already exists — no data is duplicated."""
+    async def get_raw_page(
+        self, url: str, content_hash: str
+    ) -> tuple[bytes, str | None] | None:
+        """(uncompressed body, content_type) for a stored version, or None."""
+    async def delete_raw_older_than(self, cutoff: datetime) -> int:
+        """Retention cleanup: drop raw pages stored before cutoff; returns count."""
 
 
 class CrawlStateLookup(Protocol):

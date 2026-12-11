@@ -268,6 +268,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         stack.storage,
         interval_s=settings.scheduler_interval_s,
         sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
+        raw_retention_days=settings.raw_retention_days,
     )
 
     async def main_async() -> None:
@@ -322,6 +323,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         stack.storage,
         interval_s=settings.scheduler_interval_s,
         sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
+        raw_retention_days=settings.raw_retention_days,
     )
     print("spiderforge scheduler: running")
     with contextlib.suppress(KeyboardInterrupt):
