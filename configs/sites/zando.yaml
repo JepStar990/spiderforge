@@ -1,0 +1,66 @@
+slug: zando
+name: zando.co.za
+version: 1
+schema_version: 1
+base_url: https://zando.co.za
+urls:
+- https://zando.co.za/sports/shop-by-sport
+- https://zando.co.za/sports/shop-by-sport/basketball
+- https://zando.co.za/sports/shop-by-sport/boxing
+- https://zando.co.za/sports/shop-by-sport/cycling
+- https://zando.co.za/sports/shop-by-sport/golf
+- https://zando.co.za/sports/shop-by-sport/gym-training
+- https://zando.co.za/sports/shop-by-sport/hockey
+- https://zando.co.za/sports/shop-by-sport/netball
+- https://zando.co.za/sports/shop-by-sport/rugby
+- https://zando.co.za/sports/shop-by-sport/running
+- https://zando.co.za/sports/shop-by-sport/soccer
+- https://zando.co.za/sports/shop-by-sport/swimming
+- https://zando.co.za/sports/shop-by-sport/yoga-pilates
+- https://zando.co.za/sports/shop-by-sport/watersports
+- https://zando.co.za/sports/shop-by-sport/outdoor-sports-camping
+- https://zando.co.za/sports/shop-by-sport/racket-sports
+- https://zando.co.za/sports/shop-by-sport/equestrian
+- https://zando.co.za/sports/shop-by-sport/skating
+- https://zando.co.za/sports/shop-by-sport/outdoor-sports-camping/new-in
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

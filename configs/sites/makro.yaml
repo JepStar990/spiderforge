@@ -1,0 +1,45 @@
+slug: makro
+name: makro.co.za
+version: 1
+schema_version: 1
+base_url: https://makro.co.za
+urls:
+- https://www.makro.co.za/promotions/celebrate-international-vodka-week/shop-all-vodka/c/PYA
+- https://www.makro.co.za/promotions/international-gin-tonic-week/shop-all/c/QDB
+- https://www.makro.co.za/promotions/celebrate-world-rum-month/shop-all/c/REA
+sitemap_urls:
+- https://makro.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
