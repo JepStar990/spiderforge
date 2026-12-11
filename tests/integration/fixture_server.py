@@ -108,6 +108,7 @@ class FixtureServer:
         self.app.router.add_get("/page/js-slow-late", self._js_slow_late)
         self.app.router.add_get("/page/js-scroll", self._js_scroll)
         self.app.router.add_get("/page/cookies", self._cookie_echo)
+        self.app.router.add_get("/api/products/{product_id}", self._api_product)
         self.app.router.add_get("/page/auth-gated", self._auth_gated)
         self.app.router.add_get("/login", self._login_page)
         self.app.router.add_post("/login", self._login_submit)
@@ -287,6 +288,21 @@ class FixtureServer:
   </script>
 </body></html>""",
             content_type="text/html",
+        )
+
+    async def _api_product(self, request: web.Request) -> web.Response:
+        """The takealot-class pattern: the page is a shell, the data lives
+        behind a JSON endpoint keyed by the product id."""
+        product_id = request.match_info["product_id"]
+        return web.json_response(
+            {
+                "product": {
+                    "id": product_id,
+                    "name": f"API Product {product_id}",
+                    "price": {"amount": "1299.00", "currency": "ZAR"},
+                    "image": "https://cdn.example.com/img.png",
+                }
+            }
         )
 
     async def _cookie_echo(self, request: web.Request) -> web.Response:
