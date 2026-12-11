@@ -49,13 +49,17 @@ def api_body_for(page_url: str, api: ApiSourceConfig) -> str | None:
 
 
 class ApiFetcher:
-    """Fetcher for one site's declared backend API."""
+    """Fetcher for one site's declared backend API.
 
-    def __init__(self, api: ApiSourceConfig, user_agent: str | None) -> None:
+    Device impersonation is the point: when the config declares no
+    User-Agent, curl_cffi's impersonate profile supplies the browser's
+    own UA (the site's polite crawler UA would be a dead giveaway to
+    API-side bot detection).
+    """
+
+    def __init__(self, api: ApiSourceConfig) -> None:
         self._api = api
         self._headers = dict(api.headers)
-        if user_agent and "user-agent" not in {k.lower() for k in self._headers}:
-            self._headers["User-Agent"] = user_agent
 
     async def fetch(self, request: FetchRequest) -> FetchResult:
         api_url = api_url_for(request.url, self._api)
@@ -68,9 +72,11 @@ class ApiFetcher:
                 impersonate=self._api.tls_profile, timeout=request.timeout_s
             ) as session:
                 if self._api.method == "POST":
+                    headers = dict(self._headers)
+                    headers.setdefault("Content-Type", "application/json")
                     response = await session.post(
                         api_url,
-                        headers=self._headers,
+                        headers=headers,
                         data=api_body_for(request.url, self._api),
                     )
                 else:

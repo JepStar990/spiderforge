@@ -1,0 +1,70 @@
+slug: mrprice
+name: mrp.com
+version: 1
+schema_version: 1
+base_url: https://www.mrp.com
+urls:
+- https://www.mrp.com/2-pack-regular-t-shirts-107873967
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+api:
+  product_url_template: 'https://apiprd.omni.mrpg.com/graphql'
+  id_regex: '(/[a-z0-9-]+-\d+)$'
+  method: POST
+  headers:
+    store: en_za
+    Origin: https://www.mrp.com
+    Referer: https://www.mrp.com/
+  body_template: '{"query": "query Route($url: String!) { route(url: $url) { type ... on SimpleProduct { name sku price_range { minimum_price { final_price { value currency } } } image { url } } ... on ConfigurableProduct { name sku price_range { minimum_price { final_price { value currency } } } image { url } } } }", "variables": {"url": "{id}"}}'
+api_discovery:
+  url_template: 'https://apiprd.omni.mrpg.com/graphql'
+  method: POST
+  headers:
+    store: en_za
+    Origin: https://www.mrp.com
+    Referer: https://www.mrp.com/
+  body_template: '{"query": "{ products(search: \"black\", pageSize: 72, currentPage: {page}) { items { url_key } } }"}'
+  url_field: data.products.items[].url_key
+  max_pages: 3
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: json
+    selector: data.route.name
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: json
+    selector: data.route.price_range.minimum_price.final_price.value
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: json
+    selector: data.route.image.url
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

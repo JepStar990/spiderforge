@@ -34,17 +34,31 @@ _UA = (
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
 
-FetchFn = Callable[[str], Awaitable[bytes]]
+FetchFn = Callable[..., Awaitable[bytes]]  # url, plus method/headers/body kwargs
 
 
-async def _fetch_page(url: str) -> bytes:
-    """Device-impersonated GET for discovery endpoints."""
+async def _fetch_page(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    body: str | None = None,
+) -> bytes:
+    """Device-impersonated fetch for discovery endpoints (GET or POST)."""
     from curl_cffi.requests import AsyncSession
 
+    request_headers = {"User-Agent": _UA, "Accept": "application/json"}
+    if headers:
+        request_headers.update(headers)
     async with AsyncSession(impersonate="chrome", timeout=30.0) as session:
-        response = await session.get(
-            url, headers={"User-Agent": _UA, "Accept": "application/json"}
-        )
+        if method == "POST":
+            response = await session.post(
+                url,
+                headers={**request_headers, "Content-Type": "application/json"},
+                data=body or "",
+            )
+        else:
+            response = await session.get(url, headers=request_headers)
     if response.status_code != 200:
         raise RuntimeError(f"discovery fetch status {response.status_code}")
     return response.content
@@ -97,8 +111,13 @@ class ApiDiscovery:
         found: list[str] = []
         for page in range(1, disc.max_pages + 1):
             url = disc.url_template.replace("{page}", str(page))
+            request_body = None
+            if disc.body_template is not None:
+                request_body = disc.body_template.replace("{page}", str(page))
             try:
-                body = await self._fetch(url)
+                body = await self._fetch(
+                    url, method=disc.method, headers=disc.headers, body=request_body
+                )
                 paths = jmespath.search(disc.url_field, json.loads(body))
             except Exception as exc:
                 log.warning(
