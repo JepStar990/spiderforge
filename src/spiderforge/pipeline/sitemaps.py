@@ -18,6 +18,7 @@ cheap.
 
 from __future__ import annotations
 
+import gzip
 import re
 import time
 from urllib.parse import urlparse
@@ -57,6 +58,17 @@ def on_site(url: str, domains: list[str]) -> bool:
 def _strip_www(host: str) -> str:
     host = host.lower()
     return host[4:] if host.startswith("www.") else host
+
+
+def sitemap_text(content: bytes) -> str:
+    """Sitemap body as text; .xml.gz files are gzip payloads, not
+    content-encoded responses, so httpx leaves them compressed."""
+    if content[:2] == b"\x1f\x8b":
+        try:
+            content = gzip.decompress(content)
+        except OSError:
+            pass
+    return content.decode("utf-8", "replace")
 
 
 class SitemapIngestion:
@@ -121,7 +133,7 @@ class SitemapIngestion:
         if response.status_code != 200:
             log.warning("sitemap_fetch_failed", url=url, status=response.status_code)
             return []
-        locs = [m.group(1) for m in _LOC_RE.finditer(response.text)]
+        locs = [m.group(1) for m in _LOC_RE.finditer(sitemap_text(response.content))]
         if not locs:
             return []
         # Index detection: a list whose entries are mostly sitemap files
