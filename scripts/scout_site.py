@@ -200,6 +200,163 @@ def merge_evidence(static: dict, rendered: dict) -> dict:
     return {key: static.get(key) or rendered.get(key) for key in static}
 
 
+class ApiCapture:
+    """Collects JSON API responses a rendered page triggers (XHR/fetch).
+
+    JS-SPA sites load product data from backend endpoints the page's own
+    scripts call. Those responses are the evidence for an api: config -
+    the scouter asks the backend exactly what the page asked, never more.
+    """
+
+    def __init__(self) -> None:
+        self._hits: list[dict] = []
+
+    def attach(self, page) -> None:
+        async def _on_response(response) -> None:
+            try:
+                ctype = response.headers.get("content-type", "")
+                if "json" not in ctype:
+                    return
+                text = await response.text()
+            except Exception:
+                return
+            try:
+                obj = json.loads(text)
+            except json.JSONDecodeError:
+                return
+            self._hits.append({"url": response.url, "json": obj})
+
+        page.on("response", _on_response)
+
+    def hits(self) -> list[dict]:
+        return self._hits
+
+
+def derive_api_template(page_url: str, api_url: str) -> tuple[str, str] | None:
+    """(template, id_regex) when the product id from the page URL appears
+    in the API URL; None otherwise. The longest shared token wins. Only
+    the page's path contributes tokens, and a token must look like a
+    product id (contains a digit, or is long enough that a short path
+    word like /clicks/ or /product/ can never match) — host labels and
+    common path prefixes are not product ids."""
+    path = urlparse(page_url).path
+    tokens = sorted(
+        {
+            t
+            for t in re.split(r"[/._-]", path)
+            if len(t) >= 4
+            and t in api_url
+            and (any(c.isdigit() for c in t) or len(t) >= 10)
+        },
+        key=len,
+        reverse=True,
+    )
+    if not tokens:
+        return None
+    token = tokens[0]
+    template = api_url.replace(token, "{id}")
+    id_regex = re.escape(page_url).replace(re.escape(token), r"([A-Za-z0-9_-]+)")
+    return template, id_regex
+
+
+# jmespath candidates over a JSON API body; the first non-empty scalar
+# wins. Shallow, common shapes only - a path that never fires is never
+# emitted, so guessing is bounded by the captured response itself. Bare
+# "title" is excluded: every widget config has a title, which made a
+# chat-widget XHR pass as product evidence (the clicks false positive).
+_API_NAME_PATHS = [
+    "name", "product.name", "data.name", "productName",
+    "product.title", "productTitle",
+]
+_API_PRICE_PATHS = [
+    "price", "product.price", "price.amount", "product.price.amount",
+    "salePrice", "product.salePrice", "price_in_cents", "priceInCents",
+    "product.price_in_cents",
+]
+_API_IMAGE_PATHS = [
+    "image", "product.image", "imageUrl", "product.imageUrl",
+    "images[0]", "product.images[0]",
+]
+
+
+def api_evidence(obj) -> dict:
+    """Verified jmespath paths for name/price/image in one JSON body."""
+    found: dict = {}
+    for field, paths in (
+        ("name", _API_NAME_PATHS),
+        ("price", _API_PRICE_PATHS),
+        ("image", _API_IMAGE_PATHS),
+    ):
+        for path in paths:
+            try:
+                import jmespath
+
+                value = jmespath.search(path, obj)
+            except Exception:
+                continue
+            if value is None or (isinstance(value, (list, dict)) and not value):
+                continue
+            if isinstance(value, list):
+                value = value[0]
+            if isinstance(value, dict):
+                continue
+            text = str(value).strip()
+            if text:
+                found[field] = path
+                break
+    return found
+
+
+def config_yaml_api(
+    slug: str, domain: str, urls: list[str], sitemaps: list[str],
+    robots_disallows: bool, api: dict, fields: dict,
+) -> str:
+    """Render an api-source config: fields exist only with observed
+    evidence paths against the captured JSON response."""
+    field_specs = []
+    if "name" in fields:
+        field_specs.append(
+            {"name": "name", "type": "str", "required": True,
+             "strategies": [{"kind": "json", "selector": fields["name"]}]}
+        )
+    if "price" in fields:
+        field_specs.append(
+            {"name": "price_cents", "type": "price_cents", "required": True,
+             "strategies": [{"kind": "json", "selector": fields["price"]}]}
+        )
+    if "image" in fields:
+        field_specs.append(
+            {"name": "image", "type": "url", "required": False, "default": "",
+             "strategies": [{"kind": "json", "selector": fields["image"]}]}
+        )
+    config = {
+        "slug": slug,
+        "name": domain,
+        "version": 1,
+        "schema_version": 1,
+        "base_url": f"https://{domain}",
+        "urls": urls[:40],
+        "sitemap_urls": sitemaps,
+        "crawl_interval_seconds": 86400,
+        "respect_robots": not robots_disallows,
+        "request_timeout_s": 30.0,
+        "user_agent": UA,
+        "api": api,
+        "items": {"kind": "single"},
+        "fields": field_specs,
+        "rate_limit": {
+            "bucket": {"rate": 1.0, "burst": 2},
+            "aimd": {"initial_concurrency": 1, "max_concurrency": 3},
+            "circuit_breaker": {"failure_threshold": 0.5, "min_samples": 10,
+                                "recovery_timeout_s": 120.0},
+        },
+        "retry": {"max_retries": 3, "base_delay_s": 1.0, "max_delay_s": 60.0},
+        "validation": {"max_missing_required_ratio": 0.0,
+                       "fill_rate_alert_threshold": 0.9},
+    }
+    return yaml.safe_dump(config, sort_keys=False)
+
+
 def config_yaml(slug: str, domain: str, evidence: dict, urls: list[str],
                 sitemaps: list[str], robots_disallows: bool) -> str:
     """Render the site config; fields exist only with observed evidence."""
@@ -286,6 +443,7 @@ def config_yaml(slug: str, domain: str, evidence: dict, urls: list[str],
 async def scout(domain: str, slug: str, out_dir: Path) -> str:
     origin = f"https://{domain}"
     robots_disallows = False
+    capture = ApiCapture()
     async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, http2=True,
                                  timeout=15.0) as client:
         # robots.txt stance
@@ -353,6 +511,7 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                                                     locale="en-ZA",
                                                     user_agent=RENDER_UA)
                 page = await context.new_page()
+                capture.attach(page)
                 try:
                     await page.goto(origin, wait_until="domcontentloaded", timeout=20000)
                     for _ in range(3):
@@ -413,6 +572,7 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                     context = await browser.new_context(viewport={"width": 1280, "height": 800},
                                                         locale="en-ZA", user_agent=RENDER_UA)
                     page = await context.new_page()
+                    capture.attach(page)
                     try:
                         await page.goto(url, wait_until="domcontentloaded", timeout=20000)
                         # Fast signal first, then poll until the Product
@@ -438,6 +598,20 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                 break
 
     if not (merged.get("jsonld_name") or merged.get("h1") or merged.get("og_title")):
+        # HTML carries no product data: ask whether the page's own XHRs
+        # hit a JSON backend that does. Evidence-only, never guessed.
+        api_cfg = _try_api_config(
+            slug, domain, sampled[:6], sitemaps, robots_disallows, capture
+        )
+        if api_cfg is not None:
+            out = out_dir / f"{slug}.yaml"
+            out.write_text(api_cfg)
+            fields = [f["name"] for f in yaml.safe_load(api_cfg)["fields"]]
+            return (
+                f"{domain}: CONFIG {out.name} (api source) "
+                f"urls={len(product_urls[:40])} fields={fields} "
+                f"robots_disallow={robots_disallows}"
+            )
         return f"{domain}: NO NAME EVIDENCE on {len(product_urls)} product URLs - no config emitted"
 
     text = config_yaml(slug, domain, merged, product_urls, sitemaps, robots_disallows)
@@ -450,6 +624,43 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
         f"sitemaps={len(sitemaps)} fields={fields} "
         f"robots_disallow={robots_disallows} jsonld_price={has_price}"
     )
+
+
+def _try_api_config(
+    slug: str,
+    domain: str,
+    urls: list[str],
+    sitemaps: list[str],
+    robots_disallows: bool,
+    capture: ApiCapture,
+) -> str | None:
+    """An api-source config when a captured XHR response derives from a
+    product URL and carries verified name/price/image fields.
+
+    Third-party hosts are rejected outright: a chat widget or analytics
+    endpoint on another domain is not the site's product backend (the
+    clicks false positive was a freshchat.com webchat config call)."""
+    for hit in capture.hits():
+        if not same_site(hit["url"], f"https://{domain}"):
+            continue
+        for url in urls:
+            derived = derive_api_template(url, hit["url"])
+            if derived is None:
+                continue
+            template, id_regex = derived
+            fields = api_evidence(hit["json"])
+            if "name" not in fields:
+                continue
+            return config_yaml_api(
+                slug,
+                domain,
+                urls,
+                sitemaps,
+                robots_disallows,
+                {"product_url_template": template, "id_regex": id_regex},
+                fields,
+            )
+    return None
 
 
 async def main() -> int:
