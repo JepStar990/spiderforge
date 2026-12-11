@@ -117,6 +117,16 @@ class TestConfigYaml:
         )
         assert "price_cents" not in text  # dirty price must never become a field
 
+    def test_zero_price_is_not_evidence(self) -> None:
+        # B2B walls emit "0" — a required price field built from it would
+        # quarantine every batch (the bradlows failure mode).
+        evidence = {"jsonld_name": "X", "jsonld_price": "0", "jsonld_image": None,
+                    "jsonld_availability": None, "h1": None, "og_title": None, "og_image": None}
+        text = config_yaml(
+            "shop", "shop.example.com", evidence, ["https://x.example.com/p"], [], False
+        )
+        assert "price_cents" not in text
+
     def test_robots_stance_flips_respect_flag(self) -> None:
         evidence = {"jsonld_name": "X", "jsonld_price": "10", "jsonld_image": None,
                     "jsonld_availability": None, "h1": None, "og_title": None, "og_image": None}

@@ -47,6 +47,7 @@ urls:
 sitemap_urls:
 - https://pnp.co.za/sitemap.xml
 crawl_interval_seconds: 86400
+requires_js: true
 respect_robots: true
 request_timeout_s: 30.0
 user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)

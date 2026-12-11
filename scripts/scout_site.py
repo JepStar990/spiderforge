@@ -216,7 +216,13 @@ def config_yaml(slug: str, domain: str, evidence: dict, urls: list[str],
              "attribute": "content"}
         )
     price_strategy = None
-    if evidence["jsonld_price"] and re.fullmatch(r"\d+(\.\d+)?", evidence["jsonld_price"]):
+    # A numeric price of zero is a B2B wall, not evidence — storing it would
+    # emit a required price field that never extracts anything real.
+    if (
+        evidence["jsonld_price"]
+        and re.fullmatch(r"\d+(\.\d+)?", evidence["jsonld_price"])
+        and float(evidence["jsonld_price"]) > 0
+    ):
         price_strategy = {
             "kind": "jsonld",
             "selector": "graph[?type=='Product'].offers[0].price | [0]",

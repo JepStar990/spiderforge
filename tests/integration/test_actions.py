@@ -61,13 +61,17 @@ class TestPageActions:
         self, pool, fixture_server: FixtureServer
     ) -> None:
         fetcher = PlaywrightFetcher(pool)
-        without = await fetcher.fetch(request(fixture_server, "/page/js-late"))
-        assert not rendered(without.body, "#container article")
+        # Within the settle window the default fetch already sees it.
+        settled = await fetcher.fetch(request(fixture_server, "/page/js-late"))
+        assert rendered(settled.body, "#container article")
 
+        # Past the settle cap, only an explicit wait_for reaches it.
+        without = await fetcher.fetch(request(fixture_server, "/page/js-slow-late"))
+        assert not rendered(without.body, "#container article")
         waited = await fetcher.fetch(
             request(
                 fixture_server,
-                "/page/js-late",
+                "/page/js-slow-late",
                 page_actions=[action("wait_for", "#container article")],
             )
         )
