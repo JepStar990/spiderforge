@@ -176,6 +176,52 @@ a 4xx means no rules.
 Set `respect_robots: false` only when you have explicit permission or the
 site's robots.txt is unusable.
 
+## API sources — query the backend the way the app does
+
+JS-SPA sites (the takealot class) render product data client-side from
+JSON endpoints; the HTML page is bot-walled while the API serves its own
+anonymous web visitors. For these sites, declare the backend endpoint and
+extract from JSON instead of HTML:
+
+```yaml
+api:
+  product_url_template: "https://api.shop.example.com/products/{id}"
+  id_regex: "/p/([0-9]+)"        # first capture group = the id
+  headers:                       # app-style headers (optional)
+    X-App-Client: web
+  tls_profile: chrome            # curl_cffi impersonate target (optional)
+  method: GET                    # or POST
+  body_template: '{"id": "{id}"}'  # POST bodies only
+```
+
+The page URL remains the crawl unit: the worker derives the API URL from
+it (`{id}` substitution), fetches with device impersonation (JA3/JA4
+TLS fingerprint, HTTP/2, header order), and `json` strategies run
+jmespath over the decoded body:
+
+```yaml
+fields:
+  - name: name
+    type: str
+    required: true
+    strategies:
+      - kind: json
+        selector: "product.name"
+  - name: price_cents
+    type: price_cents
+    required: true
+    strategies:
+      - kind: json
+        selector: "product.price.amount"
+```
+
+Multi-item API responses (search/listing endpoints) use
+`items: {kind: json, selector: "results"}` and per-item selectors.
+The raw JSON body is retained like any other fetch (typed
+`application/json` in `raw_pages`). Same rate limits, retries, and
+circuit breaker as HTML fetches; declare only public unauthenticated
+endpoints. See [issue #44](https://github.com/JepStar990/spiderforge/issues/44).
+
 ## Raw-page retention
 
 Every fetched body (HTML or JSON) is retained for retroactive

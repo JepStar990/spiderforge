@@ -25,9 +25,29 @@ class ParsedPage:
 
     def __init__(self, html: bytes) -> None:
         self.html = html
-        self.selector = Selector(text=html.decode("utf-8", errors="replace"))
+        # Force html: parsel auto-detects JSON bodies and builds a
+        # type="json" Selector whose xpath() then raises.
+        self.selector = Selector(
+            text=html.decode("utf-8", errors="replace"), type="html"
+        )
         self.jsonld_objects: list[dict[str, Any]] = self._extract_jsonld()
+        self.json_root: Any = self._try_json_root()
         self.text = " ".join(self.selector.xpath("//text()").getall())
+
+    def _try_json_root(self) -> Any:
+        """A JSON API body (not HTML) becomes the jmespath space for `json`
+        strategies. Detection is content-based: HTML never begins with { or [."""
+        stripped = self.html.strip()
+        if not stripped.startswith((b"{", b"[")):
+            return None
+        try:
+            return json.loads(stripped)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+
+    def json_search_space(self) -> Any:
+        """The decoded JSON body, or None for HTML pages."""
+        return self.json_root
 
     def _extract_jsonld(self) -> list[dict[str, Any]]:
         objects: list[dict[str, Any]] = []
@@ -79,6 +99,8 @@ def resolve_strategy(
     kind = strategy.kind
     if kind == StrategyKind.JSONLD:
         return _resolve_jsonld(strategy, page, item_json)
+    if kind == StrategyKind.JSON:
+        return _resolve_json(strategy, page, item_json)
     if kind == StrategyKind.MICRODATA:
         return _resolve_microdata(strategy, item_scope or page.selector)
     if kind == StrategyKind.ATTRIBUTE:
@@ -113,6 +135,28 @@ def _resolve_jsonld(
         result = result.get("name", result)
     if result is None:
         return None
+    return str(result)
+
+
+def _resolve_json(
+    strategy: SelectorStrategy, page: ParsedPage, item_json: dict[str, Any] | None
+) -> str | None:
+    """jmespath into the decoded JSON API body (or one item of it)."""
+    space: Any = item_json if item_json else page.json_search_space()
+    if space is None:
+        return None
+    try:
+        result = jmespath.search(strategy.selector, space)
+    except jmespath.exceptions.JMESPathError:
+        return None
+    if result is None:
+        return None
+    if isinstance(result, list):
+        if not result:
+            return None
+        result = result[0]
+    if isinstance(result, dict):
+        result = result.get("name", result)
     return str(result)
 
 

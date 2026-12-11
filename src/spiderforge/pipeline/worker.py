@@ -30,6 +30,7 @@ from spiderforge.contracts.models import (
     FetchSource,
     SiteConfig,
 )
+from spiderforge.http.api_fetcher import ApiFetcher
 from spiderforge.http.retry import RetryPolicy
 from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import logging as slog
@@ -85,6 +86,7 @@ class CrawlWorker:
         self._discovery = discovery
         self._plugin_discovery = plugin_discovery
         self._proxy_cursors: dict[str, int] = {}
+        self._api_fetchers: dict[str, ApiFetcher] = {}
         self._concurrency = concurrency
         self._storage_backoff_s = storage_backoff_s
 
@@ -220,6 +222,14 @@ class CrawlWorker:
     # ------------------------------------------------------------ helpers
 
     def _pick_fetcher(self, config: SiteConfig) -> Fetcher:
+        if config.api is not None:
+            # One ApiFetcher per site — it holds the site's endpoint
+            # template and app-style headers, nothing stateful.
+            fetcher = self._api_fetchers.get(config.slug)
+            if fetcher is None:
+                fetcher = ApiFetcher(config.api, config.user_agent)
+                self._api_fetchers[config.slug] = fetcher
+            return fetcher
         if config.requires_js:
             if self._browser is None:
                 raise RuntimeError(f"site {config.slug} requires_js but no browser fetcher")

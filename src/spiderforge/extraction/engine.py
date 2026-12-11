@@ -68,6 +68,17 @@ class ExtractionEngine:
             if not isinstance(found, list):
                 return []
             return [(None, obj) for obj in found if isinstance(obj, dict)]
+        if items.kind == ItemsKind.JSON:
+            assert items.selector is not None
+            if page.json_search_space() is None:
+                return []
+            try:
+                found = jmespath.search(items.selector, page.json_search_space())
+            except jmespath.exceptions.JMESPathError:
+                return []
+            if not isinstance(found, list):
+                return []
+            return [(None, obj) for obj in found if isinstance(obj, dict)]
         if items.kind == ItemsKind.CSS:
             assert items.selector is not None
             return [(sel, None) for sel in page.selector.css(items.selector)]

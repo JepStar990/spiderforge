@@ -34,6 +34,7 @@ class StrategyKind(StrEnum):
     XPATH = "xpath"
     REGEX = "regex"  # regex with one capture group over page text
     PLUGIN = "plugin"  # site-specific parser plugin (exotic sites only)
+    JSON = "json"  # jmespath expression into the decoded JSON API body
 
 
 class TransformName(StrEnum):
@@ -68,6 +69,7 @@ class ItemsKind(StrEnum):
 
     SINGLE = "single"  # one record per page
     JSONLD = "jsonld"  # jmespath selecting an array inside the JSON-LD block
+    JSON = "json"  # jmespath selecting an array inside the JSON API body
     CSS = "css"  # CSS selector delimiting the repeating container
     XPATH = "xpath"
 
@@ -265,6 +267,27 @@ class ProxyConfig(BaseModel):
     urls: list[str] = Field(min_length=1)
 
 
+class ApiSourceConfig(BaseModel):
+    """Fetch data from the site's own backend API instead of its HTML.
+
+    JS-SPA sites render product data client-side from JSON endpoints; the
+    page is bot-walled while the API serves its own anonymous web visitors
+    (issue #44). The fetcher impersonates a browser at the TLS/HTTP layer
+    and asks the declared endpoint. The page URL remains the crawl unit:
+    ``id_regex`` extracts the product id from it (first capture group) and
+    substitutes it into ``product_url_template``.
+    """
+
+    model_config = _CONFIG
+
+    product_url_template: str
+    id_regex: str
+    headers: dict[str, str] = Field(default_factory=dict)
+    tls_profile: str = "chrome"  # curl_cffi impersonate target
+    method: Literal["GET", "POST"] = "GET"
+    body_template: str | None = None  # POST bodies: {id} substituted
+
+
 class AuthConfig(BaseModel):
     """Optional authentication for login-walled or session-gated sites.
 
@@ -348,6 +371,7 @@ class SiteConfig(BaseModel):
     headers: dict[str, str] = Field(default_factory=dict)
     auth: AuthConfig | None = None  # login-walled / session-gated sites
     proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
+    api: ApiSourceConfig | None = None  # fetch JSON from the site's backend API
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
