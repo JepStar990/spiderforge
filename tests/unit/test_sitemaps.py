@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import gzip
+
 import httpx
 import respx
 
 from spiderforge.contracts.models import CrawlJob, CrawlState, SiteConfig
-from spiderforge.pipeline.sitemaps import SitemapIngestion
+from spiderforge.pipeline.sitemaps import SitemapIngestion, sitemap_text
 
 INDEX_XML = """<?xml version="1.0"?>
 <urlset><sitemapindex>
@@ -100,6 +102,36 @@ class TestSitemapIngestion:
             "https://shop.example.com/about",
         }
         assert all(job.kind == "discover" for job in queue.jobs)
+
+    async def test_gzip_sitemap_files_are_expanded(self) -> None:
+        """.xml.gz sitemaps are gzip payloads, not content-encoded responses —
+        httpx leaves them compressed, so decompression is on us (takealot)."""
+        with respx.mock as router:
+            router.get("https://shop.example.com/sitemap.xml").mock(
+                return_value=httpx.Response(200, content=gzip.compress(INDEX_XML.encode()))
+            )
+            router.get("https://shop.example.com/sitemap_products_1.xml").mock(
+                return_value=httpx.Response(200, content=gzip.compress(PRODUCTS_XML.encode()))
+            )
+            router.get("https://shop.example.com/sitemap_pages_1.xml").mock(
+                return_value=httpx.Response(200, content=gzip.compress(PAGES_XML.encode()))
+            )
+            async with httpx.AsyncClient() as client:
+                queue = FakeQueue()
+                ingestion = SitemapIngestion(client, FakeStorage(set()), queue)
+                enqueued = await ingestion.seed(
+                    make_site(["https://shop.example.com/sitemap.xml"])
+                )
+        assert enqueued == 3
+        assert {j.url for j in queue.jobs} == {
+            "https://shop.example.com/products/rug",
+            "https://shop.example.com/products/lamp",
+            "https://shop.example.com/about",
+        }
+
+    def test_sitemap_text_decompresses_gzip_payloads(self) -> None:
+        assert sitemap_text(gzip.compress(PRODUCTS_XML.encode())) == PRODUCTS_XML
+        assert sitemap_text(b"plain xml") == "plain xml"
 
     async def test_known_urls_are_not_reenqueued(self) -> None:
         with respx.mock as router:

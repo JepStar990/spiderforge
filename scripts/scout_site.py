@@ -29,7 +29,7 @@ import httpx
 import yaml
 from parsel import Selector
 from playwright.async_api import async_playwright
-from spiderforge.pipeline.sitemaps import on_site
+from spiderforge.pipeline.sitemaps import on_site, sitemap_text
 
 UA = "SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)"
 HEADERS = {"User-Agent": UA, "Accept": "text/html,*/*;q=0.9"}
@@ -306,7 +306,7 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
                 r = await client.get(candidate)
                 if r.status_code != 200:
                     continue
-                locs = re.findall(r"<loc>([^<]+)</loc>", r.text)
+                locs = re.findall(r"<loc>([^<]+)</loc>", sitemap_text(r.content))
                 if not locs:
                     continue
                 same = [loc for loc in locs if same_site(loc, origin)]
@@ -328,13 +328,13 @@ async def scout(domain: str, slug: str, out_dir: Path) -> str:
         if not product_urls and sitemaps:
             try:
                 r = await client.get(sitemaps[0])
-                subs = re.findall(r"<loc>([^<]+)</loc>", r.text)
+                subs = re.findall(r"<loc>([^<]+)</loc>", sitemap_text(r.content))
                 for sub in subs[:3]:
                     if not SITEMAPISH_RE.search(sub):
                         continue
                     try:
                         r2 = await client.get(sub)
-                        locs = re.findall(r"<loc>([^<]+)</loc>", r2.text)
+                        locs = re.findall(r"<loc>([^<]+)</loc>", sitemap_text(r2.content))
                         product_urls.extend(
                             loc
                             for loc in locs
