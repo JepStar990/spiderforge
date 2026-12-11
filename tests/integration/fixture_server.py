@@ -105,6 +105,7 @@ class FixtureServer:
         self.app.router.add_get("/page/js", self._js)
         self.app.router.add_get("/page/js-click", self._js_click)
         self.app.router.add_get("/page/js-late", self._js_late)
+        self.app.router.add_get("/page/js-slow-late", self._js_slow_late)
         self.app.router.add_get("/page/js-scroll", self._js_scroll)
         self.app.router.add_get("/page/cookies", self._cookie_echo)
         self.app.router.add_get("/page/auth-gated", self._auth_gated)
@@ -232,7 +233,7 @@ class FixtureServer:
         )
 
     async def _js_late(self, request: web.Request) -> web.Response:
-        """Content appears on its own after a delay — wait_for territory."""
+        """Content appears on its own after a delay — settle territory."""
         del request
         return web.Response(
             text="""<!DOCTYPE html>
@@ -244,6 +245,24 @@ class FixtureServer:
       document.getElementById("container").innerHTML =
         '<article data-id="js-3"><h1>Arrived Late</h1></article>';
     }, 500);
+  </script>
+</body></html>""",
+            content_type="text/html",
+        )
+
+    async def _js_slow_late(self, request: web.Request) -> web.Response:
+        """Content arrives past the 10s settle cap — wait_for territory."""
+        del request
+        return web.Response(
+            text="""<!DOCTYPE html>
+<html><head><title>Slow Late Page</title></head>
+<body>
+  <div id="container"></div>
+  <script>
+    setTimeout(function () {
+      document.getElementById("container").innerHTML =
+        '<article data-id="js-9"><h1>Arrived Very Late</h1></article>';
+    }, 12000);
   </script>
 </body></html>""",
             content_type="text/html",
