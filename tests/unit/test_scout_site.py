@@ -159,6 +159,22 @@ class TestApiSourceScout:
             is None
         )
 
+    def test_chat_widget_xhr_never_becomes_an_api_config(self) -> None:
+        """The clicks false positive: a freshchat webchat config call on a
+        third-party host shared the token 'clicks' (a path prefix, not a
+        product id) and its 'title' field passed as name evidence."""
+        page_url = (
+            "https://clicks.co.za/clicks/incontinence-slips-extra-large-28s/p/298878"
+        )
+        chat_api = (
+            "https://clicks-group.freshchat.com/app/services/app/webchat/"
+            "b35889da-0621-4f32-bae3-8c7b58ea1959/config?domain=abc"
+        )
+        # 'clicks' is digit-less and short; '298878' is not in the widget URL.
+        assert derive_api_template(page_url, chat_api) is None
+        # A widget payload carries no product evidence.
+        assert api_evidence({"title": "Chat with us"}) == {}
+
     def test_api_evidence_keeps_only_verified_paths(self) -> None:
         obj = {
             "product": {

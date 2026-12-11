@@ -235,10 +235,19 @@ class ApiCapture:
 def derive_api_template(page_url: str, api_url: str) -> tuple[str, str] | None:
     """(template, id_regex) when the product id from the page URL appears
     in the API URL; None otherwise. The longest shared token wins. Only
-    the page's path contributes tokens — host labels are not product ids."""
+    the page's path contributes tokens, and a token must look like a
+    product id (contains a digit, or is long enough that a short path
+    word like /clicks/ or /product/ can never match) — host labels and
+    common path prefixes are not product ids."""
     path = urlparse(page_url).path
     tokens = sorted(
-        {t for t in re.split(r"[/._-]", path) if len(t) >= 4 and t in api_url},
+        {
+            t
+            for t in re.split(r"[/._-]", path)
+            if len(t) >= 4
+            and t in api_url
+            and (any(c.isdigit() for c in t) or len(t) >= 10)
+        },
         key=len,
         reverse=True,
     )
@@ -252,9 +261,11 @@ def derive_api_template(page_url: str, api_url: str) -> tuple[str, str] | None:
 
 # jmespath candidates over a JSON API body; the first non-empty scalar
 # wins. Shallow, common shapes only - a path that never fires is never
-# emitted, so guessing is bounded by the captured response itself.
+# emitted, so guessing is bounded by the captured response itself. Bare
+# "title" is excluded: every widget config has a title, which made a
+# chat-widget XHR pass as product evidence (the clicks false positive).
 _API_NAME_PATHS = [
-    "name", "product.name", "data.name", "productName", "title",
+    "name", "product.name", "data.name", "productName",
     "product.title", "productTitle",
 ]
 _API_PRICE_PATHS = [
@@ -624,8 +635,14 @@ def _try_api_config(
     capture: ApiCapture,
 ) -> str | None:
     """An api-source config when a captured XHR response derives from a
-    product URL and carries verified name/price/image fields."""
+    product URL and carries verified name/price/image fields.
+
+    Third-party hosts are rejected outright: a chat widget or analytics
+    endpoint on another domain is not the site's product backend (the
+    clicks false positive was a freshchat.com webchat config call)."""
     for hit in capture.hits():
+        if not same_site(hit["url"], f"https://{domain}"):
+            continue
         for url in urls:
             derived = derive_api_template(url, hit["url"])
             if derived is None:
