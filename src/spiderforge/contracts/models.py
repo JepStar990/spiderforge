@@ -293,7 +293,8 @@ class ApiDiscoveryConfig(BaseModel):
 
     SPA catalogs with no sitemap product URLs (issue #53): the scheduler
     pages through the declared endpoint daily and enqueues unseen page
-    URLs. The normal crawl path takes over from there.
+    URLs. The normal crawl path takes over from there. GraphQL backends
+    (mrprice) use POST with a body_template and their required headers.
     """
 
     model_config = _CONFIG
@@ -301,6 +302,9 @@ class ApiDiscoveryConfig(BaseModel):
     url_template: str  # {page} substituted with 1..max_pages
     url_field: str  # jmespath selecting URL paths in the response
     max_pages: int = Field(default=3, ge=1, le=50)
+    method: Literal["GET", "POST"] = "GET"
+    headers: dict[str, str] = Field(default_factory=dict)
+    body_template: str | None = None  # POST bodies: {page} substituted
 
 
 class AuthConfig(BaseModel):

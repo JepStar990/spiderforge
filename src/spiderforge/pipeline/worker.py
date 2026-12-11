@@ -233,7 +233,7 @@ class CrawlWorker:
             # template and app-style headers, nothing stateful.
             fetcher = self._api_fetchers.get(config.slug)
             if fetcher is None:
-                fetcher = ApiFetcher(config.api, config.user_agent)
+                fetcher = ApiFetcher(config.api)
                 self._api_fetchers[config.slug] = fetcher
             return fetcher
         if config.requires_js:
