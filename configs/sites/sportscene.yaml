@@ -1,0 +1,81 @@
+slug: sportscene
+name: sportscene.co.za
+version: 1
+schema_version: 1
+base_url: https://sportscene.co.za
+urls:
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-canvas-low-black-sneaker-061014aaaa1/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-high-black-sneaker-061014aaaa0/p
+- https://sportscene.co.za/converse-junior-chuck-taylor-all-star-low-black-sneaker-061034aaaa2/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-high-navy-sneaker-061014aaab3/p
+- https://sportscene.co.za/converse-junior-ctas-high-blue-white-sneaker-060601acey6/p
+- https://sportscene.co.za/converse-junior-chuck-taylor-all-star-low-essential-navy-sneaker-061033aaaa9/p
+- https://sportscene.co.za/men-s-converse-chuck-taylor-all-star-low-top-sneaker-061014aaab2/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-low-white-sneaker-061013aacb3/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-high-white-sneaker-061013aacb4/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-leather-high-sneaker-061013aacb5/p
+- https://sportscene.co.za/converse-junior-chuck-taylor-all-star-low-white-sneaker-061033aaao0/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-high-leather-black-sneaker-061013aaad4/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-leather-low-black-sneaker-061013aaad5/p
+- https://sportscene.co.za/adidas-originals-men-s-adilette-blue-white-slide-061015aaaj5/p
+- https://sportscene.co.za/converse-men-s-chuck-taylor-all-star-leather-low-white-sneaker-061013aacb7/p
+- https://sportscene.co.za/adidas-originals-junior-adilette-slide-061035aaai2/p
+- https://sportscene.co.za/redbat-classics-men-s-grey-tank-top-060601ahjh9/p
+- https://sportscene.co.za/rbt-entry-5-panel-print-62070230/p
+- https://sportscene.co.za/rbt-utility-crossbody-lt-grey-62109546/p
+- https://sportscene.co.za/rbt-modular-backpack-lt-grey-62109547/p
+- https://sportscene.co.za/rbt-athl-mini-flare-contrast-dress-62185491/p
+- https://sportscene.co.za/rbt-w-athl-contrast-pipping-straight-leg-pants-62185507/p
+- https://sportscene.co.za/redbat-men-s-black-on-blue-paneld-baggy-jeans-060601aigj2/p
+- https://sportscene.co.za/redbat-men-s-medium-blue-paneled-jorts-060601aigs6/p
+- https://sportscene.co.za/redbat-men-s-bermuda-blue-denim-shorts-060601aigr7/p
+- https://sportscene.co.za/redbat-men-s-barrel-ink-raw-jeans-060601aigs2/p
+- https://sportscene.co.za/rbt-uc-m-ecru-front-applique-tank-060601aijx9/p
+- https://sportscene.co.za/redbat-women-s-graphic-relaxed-white-t-shirt-060601aikg5/p
+- https://sportscene.co.za/rbt-coastal-playa-scarf-taupe-ecru-060601aikr2/p
+- https://sportscene.co.za/crochet-jacquard-bucket-62057731/p
+- https://sportscene.co.za/rbt-printed-striped-tote-red-white-62074106/p
+- https://sportscene.co.za/rbt-uc-w-classic-crew-tee-red-62162189/p
+- https://sportscene.co.za/puma-men-s-suede-classic-black-white-sneaker-060601agal2/p
+- https://sportscene.co.za/adidas-originals-men-s-alphaedge-black-sneaker-060601agoj2/p
+- https://sportscene.co.za/timberland-men-s-boat-brown-loafer-060601agvo1/p
+- https://sportscene.co.za/nike-men-s-air-max-phoenix-black-sneaker-060601agyy0/p
+- https://sportscene.co.za/puma-men-s-cell-meza-black-sneaker-060601ahct7/p
+- https://sportscene.co.za/sebago-men-s-classic-dan-black-loafer-060601ahrc5/p
+- https://sportscene.co.za/sebago-men-s-classic-dan-brown-burgundy-loafer-060601ahrc8/p
+- https://sportscene.co.za/sebago-men-s-paul-black-loafer-060601ahrc7/p
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

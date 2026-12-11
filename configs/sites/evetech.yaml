@@ -1,0 +1,90 @@
+slug: evetech
+name: evetech.co.za
+version: 1
+schema_version: 1
+base_url: https://evetech.co.za
+urls:
+- https://www.evetech.co.za/components/case-fans-95
+- https://www.evetech.co.za/components/computer-case-accessories-75
+- https://www.evetech.co.za/components/computer-cases-70
+- https://www.evetech.co.za/components/nvidia-ati-graphics-cards-21
+- https://www.evetech.co.za/components/headphone-headsets-100
+- https://www.evetech.co.za/components/cpu-coolers-65
+- https://www.evetech.co.za/components/buy-cheapest-gaming-keyboard-in-south-africa-52
+- https://www.evetech.co.za/components/ddr3-gaming-ram-modules-20
+- https://www.evetech.co.za/components/monitor-87
+- https://www.evetech.co.za/components/cheap-intel-amd-based-motherboards-19
+- https://www.evetech.co.za/components/mouse-pads-101
+- https://www.evetech.co.za/components/power-supply-73
+- https://www.evetech.co.za/components/ssds-63
+- https://www.evetech.co.za/components/intel-amd-based-bundle-packs-42
+- https://www.evetech.co.za/PC-Components/case-fans-97
+- https://www.evetech.co.za/PC-Components/nzxt-fan-controller-79
+- https://www.evetech.co.za/PC-Components/nzxt-case-lighting-80
+- https://www.evetech.co.za/PC-Components/nzxt-individually-sleeved-premium-cables-93
+- https://www.evetech.co.za/PC-Components/buy-nvidia-geforce-gtx-graphics-cards-47
+- https://www.evetech.co.za/PC-Components/buy-amd-radeon-graphcis-cards-39
+- https://www.evetech.co.za/PC-Components/cpu-coolers-84
+- https://www.evetech.co.za/PC-Components/gaming-monitors-89
+- https://www.evetech.co.za/PC-Components/intel-motherboards-27
+- https://www.evetech.co.za/PC-Components/amd-socket-am3-phenom-ii-cpu-motherboards-29
+- https://www.evetech.co.za/PC-Components/corsair-power-supply-78
+- https://www.evetech.co.za/PC-Components/buy-solid-state-drives-83
+- https://www.evetech.co.za/PC-Components/intel-barebone-kits-60
+- https://www.evetech.co.za/PC-Components/amd-barebone-kits-61
+- https://www.evetech.co.za/components/speakers-107
+- https://www.evetech.co.za/PC-Components/2-0-2-1-speakers-109
+- https://www.evetech.co.za/PC-Components/wireless-speakers-111
+- https://www.evetech.co.za/components/gaming-mouse-117
+- https://www.evetech.co.za/components/hard-drives-124
+- https://www.evetech.co.za/PC-Components/internal-hard-drives-125
+- https://www.evetech.co.za/PC-Components/external-hard-drives-126
+- https://www.evetech.co.za/PC-Components/buy-ddr4-memory-128
+- https://www.evetech.co.za/components/3d-printers-130
+- https://www.evetech.co.za/PC-Components/3d-printer-132
+- https://www.evetech.co.za/components/buy-webcam-143
+- https://www.evetech.co.za/PC-Components/buy-webcams-145
+sitemap_urls:
+- https://evetech.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

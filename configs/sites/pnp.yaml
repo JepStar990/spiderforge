@@ -1,0 +1,82 @@
+slug: pnp
+name: pnp.co.za
+version: 1
+schema_version: 1
+base_url: https://pnp.co.za
+urls:
+- https://www.pnp.co.za/rhodes-peach-halves-in-syrup-410g/p/000000000000110557_EA
+- https://www.pnp.co.za/imbo-fine-desiccated-coconut-500g/p/000000000000115664_EA
+- https://www.pnp.co.za/pnp-curry-leaves-20g/p/000000000000119462_EA
+- https://www.pnp.co.za/pnp-pak-choy-200g/p/000000000000127252_EA
+- https://www.pnp.co.za/sea-harvest-prime-steak-haddock-500g/p/000000000000128139_EA
+- https://www.pnp.co.za/valpre-sparkling-mineral-water-6-x-500ml/p/000000000000130254_CK
+- https://www.pnp.co.za/coca-cola-can-200ml-x-6/p/000000000000131609_CK
+- https://www.pnp.co.za/crickley-medium-fat-smooth-strawberry-flavoured-yoghurt-1kg/p/000000000000138857_EA
+- https://www.pnp.co.za/crickley-strawberry-flavoured-medium-fat-yoghurt-500g/p/000000000000144953_EA
+- https://www.pnp.co.za/sasko-cake-flour-12-5kg/p/000000000000168656_EA
+- https://www.pnp.co.za/pnp-lemons/p/000000000000178907_EA
+- https://www.pnp.co.za/kloof-ground-filter-coffee-250g/p/000000000000185492_EA
+- https://www.pnp.co.za/nestle-full-cream-sweetened-condensed-milk-24-x-385g/p/000000000000205195_CS
+- https://www.pnp.co.za/bioplus-syrup-100ml/p/000000000000205755_EA
+- https://www.pnp.co.za/crickley-medium-fat-cape-berry-flavoured-yoghurt-500ml/p/000000000000238659_EA
+- https://www.pnp.co.za/pnp-cripps-red-apples-1-5kg/p/000000000000238768_EA
+- https://www.pnp.co.za/bonnita-milk-long-life-1l/p/000000000000258171_EA
+- https://www.pnp.co.za/crickley-medium-fat-cape-fruit-yoghurt-1kg/p/000000000000321133_EA
+- https://www.pnp.co.za/hillmark-ceraseal-ceramic-glass-induction-cooktop-cleaner-250ml/p/000000000000328530_EA
+- https://www.pnp.co.za/crickley-amasi-pet-2l/p/000000000000375095_EA
+- https://www.pnp.co.za/pnp-sugar-snap-peas-200g/p/000000000000492830_EA
+- https://www.pnp.co.za/efekto-no-insect-cockroach-375ml/p/000000000000474061_EA
+- https://www.pnp.co.za/creative-luxury-vintage-tag/p/000000000000502553_EA
+- https://www.pnp.co.za/pnp-tasty-stem-broccoli-400g/p/000000000000505386_EA
+- https://www.pnp.co.za/nivea-creme-tin-150ml/p/000000000000660945_EA
+- https://www.pnp.co.za/nivea-deodorant-roll-on-fresh-musk-50ml/p/000000000000660992_EA
+- https://www.pnp.co.za/shield-leather-cream-500ml-2-pack/p/000000000000658392_EA
+- https://www.pnp.co.za/nivea-creme-tin-60ml/p/000000000000660946_EA
+- https://www.pnp.co.za/clover-low-fat-mixed-fruit-yoghurt-1kg/p/000000000000657064_EA
+- https://www.pnp.co.za/royco-cook-in-sce-durban-curry-38g/p/000000000000658832_EA
+- https://www.pnp.co.za/no-hair-hair-removal-lotion-with-tissue-oil-400ml/p/000000000000660908_EA
+- https://www.pnp.co.za/moir-s-sky-blue-food-colour-40ml/p/000000000000630132_EA
+- https://www.pnp.co.za/pmb-witness-newspaper/p/000000000000642136_EA
+- https://www.pnp.co.za/clover-low-fat-smooth-mix-fruit-dairy-snack-6-x-100g/p/000000000000657121_EA
+- https://www.pnp.co.za/clover-low-fat-smooth-strawberry-dairy-snack-6-x-100g/p/000000000000657062_EA
+- https://www.pnp.co.za/clover-strawberry-flavoured-low-fat-yoghurt-1kg/p/000000000000657063_EA
+- https://www.pnp.co.za/real-home-zombie-tumbler-6-pack/p/000000000000657804_EA
+- https://www.pnp.co.za/pnp-red-wine-vinegar-500ml/p/000000000000658385_EA
+- https://www.pnp.co.za/vital-rice-cakes-cream-cheese-chives-125g/p/000000000000658749_EA
+- https://www.pnp.co.za/real-home-glass-tumbler-hi-ball/p/000000000000658866_EA
+sitemap_urls:
+- https://pnp.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

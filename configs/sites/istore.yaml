@@ -1,0 +1,97 @@
+slug: istore
+name: istore.co.za
+version: 1
+schema_version: 1
+base_url: https://istore.co.za
+urls:
+- https://www.istore.co.za/shop-macbook-neo
+- https://www.istore.co.za/mac/shop-macbook-air
+- https://www.istore.co.za/mac/shop-macbook-pro
+- https://www.istore.co.za/mac/shop-imac
+- https://www.istore.co.za/mac/shop-mac-mini
+- https://www.istore.co.za/ipad/shop-ipad-pro
+- https://www.istore.co.za/ipad/shop-ipad-air
+- https://www.istore.co.za/shop-ipad-a16-chip
+- https://www.istore.co.za/ipad/shop-ipad-mini
+- https://www.istore.co.za/shop-iphone-duo
+- https://www.istore.co.za/shop-iphone-18-pro
+- https://www.istore.co.za/shop-iphone-17-pro
+- https://www.istore.co.za/shop-iphone-17
+- https://www.istore.co.za/shop-iphone-17e
+- https://www.istore.co.za/shop-iphone-air
+- https://www.istore.co.za/shop-iphone-16
+- https://www.istore.co.za/shop-iphone-16e
+- https://www.istore.co.za/shop-iphone-15
+- https://www.istore.co.za/apple-watch/shop-apple-watch-ultra-3
+- https://www.istore.co.za/apple-watch/shop-apple-watch-series-12
+- https://www.istore.co.za/apple-watch/shop-apple-watch-series-11
+- https://www.istore.co.za/shop-apple-watch-se-3-sport-band
+- https://www.istore.co.za/airpods/shop-airpods-range
+- https://istore.co.za/shop-airpods-5
+- https://www.istore.co.za/accessories/shop-iphone-duo-accessories
+- https://www.istore.co.za/accessories/shop-iphone-18-accessories
+- https://istore.co.za/mac/shop-macbook-pro-proled-xdr-display
+- https://istore.co.za/shop-macbook-pro-14-inch-m6
+- https://istore.co.za/shop-iphone-18-pro
+- https://istore.co.za/shop-iphone-duo
+- https://istore.co.za/apple-watch/shop-apple-watch-series-12
+- https://istore.co.za/shop-imac-m6
+- https://istore.co.za/shop-ipad-mini-a20-pro
+- https://istore.co.za/shop-apple-homeview
+- https://istore.co.za/shop-apple-homepod-mini-2
+- https://istore.co.za/accessories/shop-iphone-duo-accessories
+- https://istore.co.za/accessories/shop-iphone-18-accessories?type_category=8168
+- https://istore.co.za/accessories/shop-iphone-18-accessories?features=8255
+- https://istore.co.za/shop-ipad-a16-chip
+- https://istore.co.za/music-and-tech/discover-apple-tv/shop-apple-tv
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

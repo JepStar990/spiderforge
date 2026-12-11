@@ -1,0 +1,70 @@
+slug: totalsports
+name: totalsports.co.za
+version: 1
+schema_version: 1
+base_url: https://totalsports.co.za
+urls:
+- https://totalsports.co.za/nike-wmns-af-swift-ss-top-lemon-130608abhy5/p
+- https://totalsports.co.za/nike-mens-af-stride-ss-top-lemon-130609aejp6/p
+- https://totalsports.co.za/nike-mens-stride-aero-fit-volt-light-silver-running-top-130609aeii2/p
+- https://totalsports.co.za/nike-mens-stride-aero-fit-5-inch-brief-lined-black-running-shorts-130609aeia1/p
+- https://totalsports.co.za/nike-wmns-df-swift-flsh-hr-tght-black-130608abhz6/p
+- https://totalsports.co.za/nike-mens-pegasus-42-photon-dust-volt-running-shoes-130609aehv8/p
+- https://totalsports.co.za/nike-mens-vomero-18-photon-dust-volt-running-shoes-130609aehz0/p
+- https://totalsports.co.za/nike-womens-swift-high-support-lightly-lined-white-sports-bra-130608abhz3/p
+- https://totalsports.co.za/nike-mens-aeroswift-dri-fit-adv-orange-tee-130609adyf0/p
+- https://totalsports.co.za/nike-mens-pegasus-42-black-white-running-shoes-130609aeco4/p
+- https://totalsports.co.za/nike-womens-pegasus-42-orange-purple-running-shoes-130609aecz5/p
+- https://totalsports.co.za/nike-mens-pegasus-42-volt-tint-sapphire-running-shoes-130609aecq2/p
+- https://totalsports.co.za/nike-mens-pegasus-42-silver-orange-running-shoes-130609aecq3/p
+- https://totalsports.co.za/ts-womens-astra-ultra-high-rise-black-tights-130608abde0/p
+- https://totalsports.co.za/ts-womens-astra-studio-black-leggings-130608abfe1/p
+- https://totalsports.co.za/ts-womens-astra-ultimate-black-leggings-130608abeh3/p
+- https://totalsports.co.za/ts-womens-nova-black-leggings-130608abdd9/p
+- https://totalsports.co.za/ts-womens-astra-project-black-leggings-130608abfd0/p
+- https://totalsports.co.za/ts-womens-astra-project-black-bike-shorts-130608abfc4/p
+- https://totalsports.co.za/ts-womens-astra-project-black-hotpants-130608abfc1/p
+- https://totalsports.co.za/ts-womens-ultra-high-rise-black-bike-shorts-130608abfg9/p
+- https://totalsports.co.za/ts-womens-nova-black-bike-shorts-130608abde4/p
+- https://totalsports.co.za/ts-womens-astra-studio-black-bike-shorts-130608abfg0/p
+- https://totalsports.co.za/ts-womens-zenith-black-hotpants-130608aben0/p
+- https://totalsports.co.za/ts-womens-astra-studio-black-hotpants-130608abfl2/p
+- https://totalsports.co.za/ts-womens-nova-black-hotpants-130608abde5/p
+- https://totalsports.co.za/ts-womens-zenith-black-bike-shorts-130608abdn5/p
+- https://totalsports.co.za/ts-womens-ultra-high-rise-black-hotpants-130608abfg8/p
+- https://totalsports.co.za/ts-womens-zenith-hyper-stride-black-run-leggings-130608abfl5/p
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

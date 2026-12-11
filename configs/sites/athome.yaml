@@ -1,0 +1,88 @@
+slug: athome
+name: athome.co.za
+version: 1
+schema_version: 1
+base_url: https://athome.co.za
+urls:
+- https://www.athome.co.za/foss-flakes/home-fragrances
+- https://www.athome.co.za/shop
+- https://www.athome.co.za/furniture/the-pale-range
+- https://www.athome.co.za/iaan-pdf-test
+- https://www.athome.co.za/kitchen/cookware-to-take-your-recipes-to-next-level-great
+- https://www.athome.co.za/inspiration
+- https://www.athome.co.za/404
+- https://www.athome.co.za/kitchen
+- https://www.athome.co.za/dining
+- https://www.athome.co.za/kitchen/served-in-your-own-signature-style
+- https://www.athome.co.za/terms-conditions
+- https://www.athome.co.za/furniture/the-loxton-couch
+- https://www.athome.co.za/child-page-harvard-couch-range
+- https://www.athome.co.za/furniture-delivery-service
+- https://www.athome.co.za/motion-furniture-range
+- https://www.athome.co.za/Unwrap-Joy-Christmas-Gift-Guide-2025
+- https://www.athome.co.za/test-page
+- https://www.athome.co.za/bogart-couch-range
+- https://www.athome.co.za/rugs-and-carpets
+- https://www.athome.co.za/kitchen/glass-and-barware-essentials
+- https://www.athome.co.za/appliances
+- https://www.athome.co.za/curtains
+- https://www.athome.co.za/brands
+- https://www.athome.co.za/decor
+- https://www.athome.co.za/
+- https://www.athome.co.za/our-story
+- https://www.athome.co.za/bed-and-bathroom
+- https://www.athome.co.za/on-offer
+- https://www.athome.co.za/kitchen/pro-tools-you-didnt-know-you-needed
+- https://www.athome.co.za/our-story/contact
+- https://www.athome.co.za/furniture
+- https://www.athome.co.za/inspiration/editorial/why-down-duvets-and-pillows
+- https://www.athome.co.za/inspiration/recipe/grilled-mealies-with-harissa-butter
+- https://www.athome.co.za/inspiration/recipe/tiramisu-cheesecake
+- https://www.athome.co.za/inspiration/recipe/landi-govender-bunny-chow
+- https://www.athome.co.za/inspiration/editorial/your-winter-essentials-checklist
+- https://www.athome.co.za/inspiration/recipe/luxurious-langoustine-pasta
+- https://www.athome.co.za/inspiration/recipe/sage-recipe-tiramisu-espresso-martini
+- https://www.athome.co.za/inspiration/recipe/roasted-butternut
+- https://www.athome.co.za/inspiration/recipe/recipe-coffee-and-bourbon-drink
+sitemap_urls:
+- https://athome.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

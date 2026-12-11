@@ -1,0 +1,92 @@
+slug: bash
+name: bash.com
+version: 1
+schema_version: 1
+base_url: https://bash.com
+urls:
+- https://bash.com/men-s-5-pack-jockey-briefs-032763aaac8/p
+- https://bash.com/women-s-navy-white-utility-shirt-030302aafh9/p
+- https://bash.com/mkm-tobacco-polar-fleece-pull-over-hoody-020203abhq1/p
+- https://bash.com/women-s-orange-v-neck-t-shirt-030303aalf8/p
+- https://bash.com/puma-stardust-mid-impact-printed-training-bra-130608aand4/p
+- https://bash.com/puma-x-lola-plaku-women-s-nova-grl-pwr-sneaker-060601aage5/p
+- https://bash.com/nike-sportswear-women-s-tech-fleece-crew-grey-sweater-061151aaah8/p
+- https://bash.com/women-s-12-pack-mixed-studs/p
+- https://bash.com/women-s-ochre-cotton-vest-030303aapw5/p
+- https://bash.com/wrap-satin-dress-000000aaga1/p
+- https://bash.com/older-girl-s-yellow-white-stripe-button-down-dress-030307aagt0/p
+- https://bash.com/adidas-originals-men-s-firebird-yellow-track-top-060601aazj9/p
+- https://bash.com/women-s-black-organza-bodycon-dress/p
+- https://bash.com/redbat-men-s-charcoal-logo-2-tank-t-shirt-060601aahs9/p
+- https://bash.com/clinique-liquid-facial-soap-extra-mild-000182aabf9/p
+- https://bash.com/redbat-men-s-light-wash-super-skinny-jeans-061119aabr4/p
+- https://bash.com/men-s-nike-legend-react-2-black-shoe-130609aagp0/p
+- https://bash.com/rj-black-inlay-plate-belt-020203abag6/p
+- https://bash.com/younger-girl-s-blue-floral-strappy-tiered-dress-030307aaih2/p
+- https://bash.com/mkm-multicolour-3pk-design-art-socks-020208aabt5/p
+- https://bash.com/women-s-navy-chain-print-blouse/p
+- https://bash.com/nike-women-s-air-max-dia-natural-sneaker-060601aazt7/p
+- https://bash.com/converse-men-s-chuck-taylor-all-star-high-red-sneaker-061013aady5/p
+- https://bash.com/redbat-men-s-off-white-hoodie-060601abna8/p
+- https://bash.com/yellow-gold-c-shaped-6mm-bangle-05s420aafu7/p
+- https://bash.com/clinique-for-men-oil-control-face-wash-000182aadx6/p
+- https://bash.com/older-boys-light-wash-skinny-denim-jeans-030304aahz9/p
+- https://bash.com/clinique-facial-soap-extra-mild-000182aaee5/p
+- https://bash.com/clinique-anti-blemish-solutions-clarifying-lotion-000182aaau2/p
+- https://bash.com/girls-pie-crust-detail-cami-030307aabk8/p
+- https://bash.com/men-s-puma-tec-sports-interlock-black-shorts-130609aais1/p
+- https://bash.com/clinique-for-men-moisturizing-lotion-000182aadx7/p
+- https://bash.com/nike-men-s-chron-black-sneaker-060601acrb3/p
+- https://bash.com/older-boy-s-brown-printed-chino-shorts-030304aahw8/p
+- https://bash.com/jordan-men-s-graphic-black-t-shirt-060601adhd3/p
+- https://bash.com/women-s-blue-white-paisley-shirt-dress-030303aajr7/p
+- https://bash.com/junior-grays-alpha-navy-red-hockey-stick-130609aarf1/p
+- https://bash.com/women-s-brown-corset-t-shirt-030303aaxv1/p
+- https://bash.com/women-s-black-oversized-sweat-top-170804aaeq7/p
+- https://bash.com/men-s-ts-knitted-blue-fitness-shorts-130609aalr5/p
+sitemap_urls:
+- https://bash.com/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

@@ -15,6 +15,7 @@ from spiderforge.config.registry import SiteRegistry
 from spiderforge.contracts.models import CrawlJob
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
+from spiderforge.pipeline.sitemaps import SitemapIngestion
 from spiderforge.ports import QueueBackend, StorageRepository
 
 log = slog.get_logger("scheduler")
@@ -29,15 +30,18 @@ class Scheduler:
         *,
         interval_s: float = 30.0,
         refresh_limit_per_site: int = 200,
+        sitemaps: SitemapIngestion | None = None,
     ) -> None:
         self._registry = registry
         self._queue = queue
         self._storage = storage
         self._interval_s = interval_s
         self._limit = refresh_limit_per_site
+        self._sitemaps = sitemaps
 
     async def seed_sites(self) -> int:
-        """Enqueue discover jobs for every configured URL not yet seen."""
+        """Enqueue discover jobs for every configured URL not yet seen,
+        expanding any declared sitemap_urls along the way."""
         seeded = 0
         for site in self._registry.all().values():
             for url in site.urls:
@@ -47,6 +51,8 @@ class Scheduler:
                         CrawlJob(site_slug=site.slug, url=url, kind="discover")
                     )
                     seeded += 1
+            if self._sitemaps is not None:
+                seeded += await self._sitemaps.seed(site)
         return seeded
 
     async def schedule_due(self) -> int:

@@ -116,6 +116,8 @@ class FixtureServer:
         self.app.router.add_get("/missing", self._missing)
         self.app.router.add_get("/slow", self._slow)
         self.app.router.add_get("/robots.txt", self._robots)
+        self.app.router.add_get("/sitemap.xml", self._sitemap_index)
+        self.app.router.add_get("/sitemap_products_1.xml", self._sitemap_products)
 
         self._port: int | None = None
         self._runner: web.AppRunner | None = None
@@ -331,6 +333,27 @@ class FixtureServer:
         if not self.robots_body:
             return web.Response(status=404, text="not found")
         return web.Response(text=self.robots_body, content_type="text/plain")
+
+    async def _sitemap_index(self, request: web.Request) -> web.Response:
+        base = f"http://{request.host}"
+        return web.Response(
+            text=f"""<?xml version="1.0"?>
+<urlset><sitemapindex>
+<loc>{base}/sitemap_products_1.xml</loc>
+</sitemapindex></urlset>""",
+            content_type="application/xml",
+        )
+
+    async def _sitemap_products(self, request: web.Request) -> web.Response:
+        base = f"http://{request.host}"
+        return web.Response(
+            text=f"""<?xml version="1.0"?>
+<urlset>
+<loc>{base}/page/hello</loc>
+<loc>{base}/page/mutable</loc>
+</urlset>""",
+            content_type="application/xml",
+        )
 
     async def _slow(self, request: web.Request) -> web.Response:
         await asyncio.sleep(2.0)

@@ -1,0 +1,79 @@
+slug: hificorp
+name: hificorp.co.za
+version: 1
+schema_version: 1
+base_url: https://hificorp.co.za
+urls:
+- https://www.hificorp.co.za/products/photography/dslr
+- https://www.hificorp.co.za/products/photography/camera-accessories
+- https://www.hificorp.co.za/products/photography/sd-cards
+- https://www.hificorp.co.za/products/photography/action-cameras
+- https://www.hificorp.co.za/products/photography/dash-cameras
+- https://www.hificorp.co.za/products/furniture-houseware/cookware/microwave-cookware
+- https://www.hificorp.co.za/products/furniture-houseware/dining-entertaining/serveware
+- https://www.hificorp.co.za/products/furniture-houseware/bakeware/decorating-tools
+- https://www.hificorp.co.za/products/furniture-houseware/storage-organisation/closet-storage-accessories
+- https://www.hificorp.co.za/products/furniture-houseware/kitchenware/kitchen-textiles/aprons
+- https://www.hificorp.co.za/products/furniture-houseware/bathroom/bathroom-accessories
+- https://www.hificorp.co.za/products/furniture-decor
+- https://www.hificorp.co.za/products/furniture-decor/bedroom-furniture
+- https://www.hificorp.co.za/products/furniture-decor/bedroom-furniture/pedestals
+- https://www.hificorp.co.za/products/furniture-decor/bedroom-furniture/bedroom-suites
+- https://www.hificorp.co.za/products/furniture-decor/beds-mattresses
+- https://www.hificorp.co.za/products/furniture-decor/beds-mattresses/bed-sets
+- https://www.hificorp.co.za/products/furniture-decor/beds-mattresses/mattresses
+- https://www.hificorp.co.za/products/furniture-decor/lounge-furniture
+- https://www.hificorp.co.za/products/furniture-decor/lounge-furniture/coffee-side-tables
+- https://www.hificorp.co.za/products/furniture-decor/lounge-furniture/home-entertainment-stands
+- https://www.hificorp.co.za/products/furniture-decor/lounge-furniture/wall-units-display-cabinets
+- https://www.hificorp.co.za/products/furniture-decor/office-furniture
+- https://www.hificorp.co.za/products/furniture-decor/office-furniture/desks
+- https://www.hificorp.co.za/products/furniture-decor/office-furniture/office-chairs
+- https://www.hificorp.co.za/products/furniture-decor/office-furniture/bookshelves-cupboards
+- https://www.hificorp.co.za/products/furniture-decor/bedroom-furniture/headboards
+- https://www.hificorp.co.za/products/furniture-houseware/kitchenware/kitchen-textiles/tea-towels
+- https://www.hificorp.co.za/products/sports-bags-backpacks
+- https://www.hificorp.co.za/products/sports-bags-backpacks/backpacks
+- https://www.hificorp.co.za/products/sports-bags-backpacks/sports-bags
+- https://www.hificorp.co.za/products/furniture-houseware/bathroom/bathroom-mat-set
+- https://www.hificorp.co.za/products/computers-printers-accessories
+- https://www.hificorp.co.za/products/computers-printers-accessories/laptops
+- https://www.hificorp.co.za/products/computers-printers-accessories/desktops
+- https://www.hificorp.co.za/products/computers-printers-accessories/pc-gaming
+- https://www.hificorp.co.za/products/cellphones-wearables/tablets
+- https://www.hificorp.co.za/products/computers-printers-accessories/monitors
+- https://www.hificorp.co.za/products/computers-printers-accessories/printers-consumables
+- https://www.hificorp.co.za/products/computers-printers-accessories/wi-fi-networking
+sitemap_urls:
+- https://hificorp.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

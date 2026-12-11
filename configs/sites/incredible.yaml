@@ -1,0 +1,98 @@
+slug: incredible
+name: incredible.co.za
+version: 1
+schema_version: 1
+base_url: https://incredible.co.za
+urls:
+- https://www.incredible.co.za/products/office-appliances/coffee-machines
+- https://www.incredible.co.za/products/office-appliances/kettles
+- https://www.incredible.co.za/products/office-appliances/toasters
+- https://www.incredible.co.za/products/office-appliances/vacuum-cleaners
+- https://www.incredible.co.za/products/office-appliances/fans
+- https://www.incredible.co.za/products/office-appliances/air-coolers
+- https://www.incredible.co.za/products/office-appliances/water-dispensers
+- https://www.incredible.co.za/products/office-appliances/urns
+- https://www.incredible.co.za/products/office-appliances/airfryers
+- https://www.incredible.co.za/products/office-appliances/diffusers
+- https://www.incredible.co.za/products/tech-for-business
+- https://www.incredible.co.za/products/brands
+- https://www.incredible.co.za/products/office-appliances/blenders
+- https://www.incredible.co.za/products/tech-for-business/computing-monitors/business-laptops
+- https://www.incredible.co.za/products/tech-for-business/computing-monitors/macbooks
+- https://www.incredible.co.za/products/tech-for-business/computing-monitors/chromebooks
+- https://www.incredible.co.za/products/tech-for-business/computing-monitors/monitors
+- https://www.incredible.co.za/products/tech-for-business/cellular-tablets/cellphones
+- https://www.incredible.co.za/products/tech-for-business/cellular-tablets/mobile-routers
+- https://www.incredible.co.za/products/cellphones-accessories/cellular-tablets/tablets11
+- https://www.incredible.co.za/products/tech-for-business/power-solution/ups
+- https://www.incredible.co.za/products/tech-for-business/power-solution/inverters-generators
+- https://www.incredible.co.za/products/tech-for-business/power-solution/power-banks
+- https://www.incredible.co.za/products/tech-for-business/power-solution/lighting
+- https://www.incredible.co.za/products/tech-for-business/printing-craft-supplies/printers
+- https://www.incredible.co.za/products/tech-for-business/printing-craft-supplies/crafting
+- https://www.incredible.co.za/products/tech-for-business/printing-craft-supplies/supplies
+- https://www.incredible.co.za/products/tech-for-business/wifi-security/routers
+- https://www.incredible.co.za/products/tech-for-business/wifi-security/mesh-systems
+- https://www.incredible.co.za/products/tech-for-business/wifi-security/security-cameras
+- https://www.incredible.co.za/products/tech-for-business/office-supplies/stationary
+- https://www.incredible.co.za/products/tech-for-business/office-supplies/cleaning-materials
+- https://www.incredible.co.za/products/tech-for-business/office-supplies/kitchenware
+- https://www.incredible.co.za/products/tech-for-business/office-supplies/printing-supplies
+- https://www.incredible.co.za/products/tech-for-business/accessories-software/peripherals
+- https://www.incredible.co.za/products/tech-for-business/accessories-software/office-accessories
+- https://www.incredible.co.za/products/tech-for-business/accessories-software/luggage
+- https://www.incredible.co.za/products/tech-for-business/accessories-software/software
+- https://www.incredible.co.za/products/tech-for-business/audio-visual-conferencing/projectors
+- https://www.incredible.co.za/products/tech-for-business/audio-visual-conferencing/tvs
+sitemap_urls:
+- https://incredible.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
