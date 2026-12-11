@@ -47,6 +47,20 @@ class TestPlaywrightFetcher:
         assert b"Rendered by JavaScript" in (result.body or b"")
         assert result.content_hash
 
+    async def test_late_injected_content_is_captured(self, pool, fixture_server) -> None:
+        """Timer-driven injection after the DOM event must be in the body —
+        the technomobi class of failure: JSON-LD/price lands late."""
+        fetcher = PlaywrightFetcher(pool)
+        result = await fetcher.fetch(
+            FetchRequest(
+                url=f"{fixture_server.base_url}/page/js-late",
+                site_slug="js-site",
+                timeout_s=15.0,
+            )
+        )
+        assert result.status_code == 200
+        assert b"Arrived Late" in (result.body or b"")
+
     async def test_404_maps_to_permanent(self, pool, fixture_server) -> None:
         fetcher = PlaywrightFetcher(pool)
         with pytest.raises(PermanentFetchError):

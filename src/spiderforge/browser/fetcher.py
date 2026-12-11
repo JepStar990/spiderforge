@@ -97,6 +97,19 @@ class PlaywrightFetcher:
                 # infinite scroll) run before the DOM is captured.
                 if request.page_actions:
                     await self._run_actions(page, request)
+                # Bounded settle: slow XHR grids and timer-driven JSON-LD
+                # injection land after the DOM event. networkidle alone
+                # misses pure-JS timers (no network activity), so wait
+                # until the DOM stops changing, capped for ad-heavy pages.
+                deadline = time.monotonic() + 10.0
+                last_html = await page.content()
+                await page.wait_for_timeout(750)
+                while time.monotonic() < deadline:
+                    current = await page.content()
+                    if current == last_html:
+                        break
+                    last_html = current
+                    await page.wait_for_timeout(750)
                 body = (await page.content()).encode()
         except PlaywrightTimeout as exc:
             raise FetchTimeoutError(request.url, "render timeout") from exc

@@ -71,6 +71,9 @@ fields:
   strategies:
   - kind: jsonld
     selector: graph[?type=='Product'].offers[0].price | [0]
+  - kind: css
+    selector: meta[property="og:price:amount"]
+    attribute: content
 - name: image
   type: url
   required: false
