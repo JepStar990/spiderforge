@@ -1,0 +1,99 @@
+slug: coricraft
+name: coricraft.co.za
+version: 1
+schema_version: 1
+base_url: https://coricraft.co.za
+urls:
+- https://coricraft.co.za/products/coriguard
+- https://coricraft.co.za/products/jinan-console-table_226
+- https://coricraft.co.za/products/tabitha-rug_123
+- https://coricraft.co.za/products/massive-sideboard_234
+- https://coricraft.co.za/products/maddison-lantern-_61
+- https://coricraft.co.za/products/shea-floor-mirror_100
+- https://coricraft.co.za/products/cresthill-chest-of-drawers_266
+- https://coricraft.co.za/products/silo-bench_235
+- https://coricraft.co.za/products/cresthill-pedestal_256
+- https://coricraft.co.za/products/seagrass-panama-rug_120
+- https://coricraft.co.za/products/mulan-sideboard_233
+- https://coricraft.co.za/products/craig-counter-chair_248
+- https://coricraft.co.za/products/lamena-medium-basket_179
+- https://coricraft.co.za/products/sheng-cabinet_270
+- https://coricraft.co.za/products/bali-patio-chair_186
+- https://coricraft.co.za/products/kudu-horn-plain_134
+- https://coricraft.co.za/products/craig-barstool_249
+- https://coricraft.co.za/products/cresthill-coffee-table_289
+- https://coricraft.co.za/products/kravitz-coffee-table_299
+- https://coricraft.co.za/products/taj-drum-coffee-table_302
+- https://coricraft.co.za/products/cresthill-plasma-unit_310
+- https://coricraft.co.za/products/myra-lamp-table_334
+- https://coricraft.co.za/products/taj-drum-lamp-table_336
+- https://coricraft.co.za/products/onassis-tables-set-of-3_338
+- https://coricraft.co.za/products/carved-patio-side-table_318
+- https://coricraft.co.za/products/cosmos-desk_372
+- https://coricraft.co.za/products/porter-nested-lamp-tables_329
+- https://coricraft.co.za/products/indiana-slipcover-modular-couch-left_378
+- https://coricraft.co.za/products/congo-upholstered-2-seater-couch_390
+- https://coricraft.co.za/products/kirsty-slipcover-2-seater-couch_392
+- https://coricraft.co.za/products/indiana-slipcover-ottoman_389
+- https://coricraft.co.za/products/indiana-slipcover-modular-couch-1-seater-piece_396
+- https://coricraft.co.za/products/santorini-slipcover-1-seater-chair_399
+- https://coricraft.co.za/products/manhattan-slipcover-2-seater-couch_412
+- https://coricraft.co.za/products/middleton-upholstered-2-seater-sleeper-couch_413
+- https://coricraft.co.za/products/terry-upholstered-2-seater-couch_416
+- https://coricraft.co.za/products/kirsty-slipcover-3-seater-couch_423
+- https://coricraft.co.za/products/lodge-upholstered-2-seater-couch_404
+- https://coricraft.co.za/products/santorini-slipcover-3-seater-couch_435
+- https://coricraft.co.za/products/terry-upholstered-3-seater-couch_428
+sitemap_urls:
+- https://coricraft.co.za/sitemap.xml
+crawl_interval_seconds: 86400
+requires_js: true
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

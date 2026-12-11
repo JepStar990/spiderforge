@@ -1,0 +1,44 @@
+slug: cottonon
+name: cottonon.com
+version: 1
+schema_version: 1
+base_url: https://cottonon.com
+urls:
+- https://cottonon.com/ZA/co/men/shop-all-clothing-accessories/
+- https://cottonon.com/ZA/co/co-gifts/shop-all-gifts/
+- https://cottonon.com/ZA/co/co-gifts/shop-by-price/
+- https://cottonon.com/ZA/co/co-gifts/shop-by-price/under-200/
+- https://cottonon.com/ZA/co/co-gifts/shop-by-price/under-300/
+- https://cottonon.com/ZA/co/co-gifts/shop-by-price/under-500/
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

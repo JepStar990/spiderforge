@@ -1,0 +1,51 @@
+slug: samsung
+name: samsung.com
+version: 1
+schema_version: 1
+base_url: https://samsung.com
+urls:
+- https://samsung.com/za/shop-faq/
+- https://samsung.com//resources.samsung.com/etc.clientlibs/samsung/components/content/consumer/global/product/pd-g-header-carousel/clientlibs/site.min.2153b84b70d2b0f8acdfe694d68bf981.css
+- https://samsung.com//resources.samsung.com/etc.clientlibs/samsung/components/content/consumer/global/product/pd-g-shop-product-category/clientlibs/site.min.6f6ae9962f5d95241af7cdc780970125.css
+sitemap_urls:
+- https://samsung.com/sitemap.xml
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

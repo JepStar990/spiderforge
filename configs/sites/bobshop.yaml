@@ -1,0 +1,86 @@
+slug: bobshop
+name: bobshop.co.za
+version: 1
+schema_version: 1
+base_url: https://bobshop.co.za
+urls:
+- https://www.bobshop.co.za/showcase/Shop-like-Santa
+- https://www.bobshop.co.za/showcase/Shop-MCU-here
+- https://www.bobshop.co.za/4-layer-roll-up-foldable-or-hanging-travel-organizer-makeup-bag-large-capacity-toiletry-storage/p/706991754
+- https://www.bobshop.co.za/45w-pd-power-adapter-with-type-c-port-super-fast-charging-with-cable-5a-1-8m/p/706615721
+- https://www.bobshop.co.za/2026-three-steel-smartwatch-comes-with-2-straps/p/706085490
+- https://www.bobshop.co.za/toys-kiddies/p/706895998
+- https://www.bobshop.co.za/full-hd-body-camera-with-screen-1080p-full-hd-with-night-vision-and-tripod/p/706121897
+- https://www.bobshop.co.za/2-in-1-powerful-rechargeable-wireless-vacuum-cleaner/p/706885455
+- https://www.bobshop.co.za/-pandora-moments-sparkling-crown-o-snake-chain-bracelet-sku-569046c01/p/706570744
+- https://www.bobshop.co.za/120m-laser-distance-meter/p/706978576
+- https://www.bobshop.co.za/samsung-galaxy-s23-ultra-256gb/p/705688250
+- https://www.bobshop.co.za/the-unbearable-lightness-of-being-in-aberystwyth-by-malcolm-pryce/p/593517702
+- https://www.bobshop.co.za/global-marketing-management-5th-edition-by-warren-j-keegan/p/593511779
+- https://www.bobshop.co.za/you-belong-to-me-ann-rule/p/706175681
+- https://www.bobshop.co.za/woepsie-en-wapsie-storietyd-nr-10-klassieke-ou-leesboek-vir-std-gr3-leerders/p/706715188
+- https://www.bobshop.co.za/food-from-the-white-house-by-nataniel-002/p/677045292
+- https://www.bobshop.co.za/a-lazy-day-summer-woman-and-home/p/623223631
+- https://www.bobshop.co.za/this-2pcs-multi-functional-adjustable-combination-angle-square-set/p/703616993
+- https://www.bobshop.co.za/deafness-by-j-chalmers-ballantyne/p/593510725
+- https://www.bobshop.co.za/usa-scott-1917-19-p11-499-2c-rose-type-i/p/704586446
+- https://www.bobshop.co.za/tsavorite-kenya-africa-faceted-oval-shape-0-70cts/p/705704703
+- https://www.bobshop.co.za/vizia-wifi-ups-5-24v-multi-57-000mwh/p/704557133
+- https://www.bobshop.co.za/0-200mm-vernier-caliper-with-hardened-alloy-scale/p/703577213
+- https://www.bobshop.co.za/lithium-battery-powered-solar-powered-soft-copper-wire-light/p/702643884
+- https://www.bobshop.co.za/pokemon-bulk-super-saver-bundle/p/706219439
+- https://www.bobshop.co.za/top-of-the-pops-original-artists-gatefold-vg-vg-top-1-sa-pressing-1988-rare/p/706570789
+sitemap_urls: []
+crawl_interval_seconds: 86400
+requires_js: true
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
