@@ -9,6 +9,7 @@ the records when storing.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime
 
 from spiderforge.contracts.models import (
@@ -50,6 +51,23 @@ class ExtractValidateStoreStage:
         self, result: FetchResult, config: SiteConfig, state: CrawlState
     ) -> CrawlState:
         now = datetime.now(UTC)
+
+        # Raw retention: keep the fetched body before anything can drop it.
+        # Persisted first so every outcome below (store, quarantine,
+        # no-records) has its raw page available for re-extraction.
+        if config.retain_raw_html and result.body:
+            content_hash = result.content_hash or hashlib.sha256(result.body).hexdigest()
+            stored = await self._storage.save_raw_page(
+                site_slug=config.slug,
+                url=result.url,
+                fetched_at=result.fetched_at,
+                content_hash=content_hash,
+                content_type=result.headers.get("content-type"),
+                body=result.body,
+            )
+            if stored:
+                metrics.RAW_PAGES_STORED.labels(config.slug).inc()
+                metrics.RAW_PAGE_BYTES.labels(config.slug).inc(len(result.body))
 
         # Shadow mode: a version bump runs the new config against the stored
         # active one — one fetch, two parses, storage always from active.

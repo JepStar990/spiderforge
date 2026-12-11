@@ -176,6 +176,26 @@ a 4xx means no rules.
 Set `respect_robots: false` only when you have explicit permission or the
 site's robots.txt is unusable.
 
+## Raw-page retention
+
+Every fetched body (HTML or JSON) is retained for retroactive
+re-extraction, on by default:
+
+```yaml
+retain_raw_html: true
+```
+
+Bodies are gzip-compressed at rest in the `raw_pages` table; one row per
+content version of a URL (identical bytes are never stored twice).
+Re-extraction can replay the exact bytes that produced any stored or
+quarantined batch — no live re-fetch required. Set `retain_raw_html:
+false` only for sites whose pages are ephemeral noise.
+
+Retention is server-wide: `SPIDERFORGE_RAW_RETENTION_DAYS` (default `0` =
+keep forever). Operators who offload raw pages to cloud storage can set a
+rolling window (e.g. `3`) so the server keeps only recent captures; the
+scheduler tick enforces it.
+
 ## Proxies
 
 Sites that block datacenter IPs declare a proxy list; every fetch for the

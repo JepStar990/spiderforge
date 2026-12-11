@@ -31,6 +31,7 @@ class Scheduler:
         interval_s: float = 30.0,
         refresh_limit_per_site: int = 200,
         sitemaps: SitemapIngestion | None = None,
+        raw_retention_days: int = 0,
     ) -> None:
         self._registry = registry
         self._queue = queue
@@ -38,6 +39,7 @@ class Scheduler:
         self._interval_s = interval_s
         self._limit = refresh_limit_per_site
         self._sitemaps = sitemaps
+        self._raw_retention_days = raw_retention_days
 
     async def seed_sites(self) -> int:
         """Enqueue discover jobs for every configured URL not yet seen,
@@ -72,6 +74,13 @@ class Scheduler:
         self._registry.reload()
         seeded = await self.seed_sites()
         scheduled = await self.schedule_due()
+        if self._raw_retention_days > 0:
+            # Server-side cleanup for operators who offload raw pages to
+            # cloud storage and keep only a rolling window locally.
+            cutoff = datetime.now(UTC) - timedelta(days=self._raw_retention_days)
+            deleted = await self._storage.delete_raw_older_than(cutoff)
+            if deleted:
+                log.info("raw_retention_cleanup", deleted=deleted, days=self._raw_retention_days)
         metrics.QUEUE_SIZE.set(await self._queue.size())
         if seeded or scheduled:
             log.info("scheduler.tick", seeded=seeded, scheduled=scheduled)

@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Bounded browser pool; low on memory-constrained hosts.
     browser_budget_total: int = 1
 
+    # Raw-page retention: 0 keeps bodies forever (the operator offloads to
+    # cloud storage and may later set a server-side cleanup window, e.g. 3).
+    raw_retention_days: int = 0
+
     @property
     def resolved_config_dir(self) -> Path:
         return self.config_dir if self.config_dir.is_absolute() else self.config_dir.resolve()

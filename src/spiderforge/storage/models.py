@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Integer, LargeBinary, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -96,6 +96,33 @@ class SelectorHealthRow(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now()
+    )
+
+
+class RawPageRow(Base):
+    """Raw fetched bodies (HTML/JSON) retained for retroactive re-extraction.
+
+    One row per content version of a URL: the (url, content_hash) unique
+    constraint skips re-storing an identical body while keeping every
+    distinct version. body is gzip-compressed; body_size records the
+    uncompressed size so round-trips can be verified.
+    """
+
+    __tablename__ = "raw_pages"
+    __table_args__ = (
+        UniqueConstraint("url", "content_hash", name="uq_raw_page_version"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    site_slug: Mapped[str] = mapped_column(String(64), index=True)
+    url: Mapped[str] = mapped_column(String(2048), index=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    content_type: Mapped[str | None] = mapped_column(String(128))
+    body_size: Mapped[int] = mapped_column(Integer)
+    body: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
 
 

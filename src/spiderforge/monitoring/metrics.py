@@ -91,6 +91,18 @@ URL_STATES = Counter(
 
 QUEUE_SIZE = Gauge("spiderforge_queue_size", "Jobs waiting in the queue")
 
+RAW_PAGES_STORED = Counter(
+    "spiderforge_raw_pages_stored_total",
+    "Raw fetched bodies persisted for re-extraction",
+    ["site"],
+)
+
+RAW_PAGE_BYTES = Counter(
+    "spiderforge_raw_page_bytes_total",
+    "Uncompressed bytes of retained raw bodies",
+    ["site"],
+)
+
 RECORDS_STORED = Counter(
     "spiderforge_records_stored_total", "Validated records written", ["site"]
 )

@@ -54,7 +54,10 @@ async def repository(db_url: str):
 
     async with sessions() as session:
         await session.execute(
-            text("TRUNCATE crawl_state, records, quarantine, selector_health, site_meta")
+            text(
+                "TRUNCATE crawl_state, records, quarantine, selector_health, "
+                "site_meta, raw_pages"
+            )
         )
         await session.commit()
 

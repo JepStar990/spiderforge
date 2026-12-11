@@ -14,6 +14,7 @@ Atomicity rules:
 
 from __future__ import annotations
 
+import gzip
 import statistics
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -35,6 +36,7 @@ from spiderforge.contracts.models import (
 from spiderforge.storage.models import (
     CrawlStateRow,
     QuarantineRow,
+    RawPageRow,
     RecordRow,
     SelectorHealthRow,
     SiteMetaRow,
@@ -223,6 +225,69 @@ class SqlRepository:
                     )
                 )
             await session.commit()
+
+    # ------------------------------------------------------------ raw pages
+
+    async def save_raw_page(
+        self,
+        site_slug: str,
+        url: str,
+        fetched_at: datetime,
+        content_hash: str,
+        content_type: str | None,
+        body: bytes,
+    ) -> bool:
+        """Persist one raw fetched body, gzip-compressed at rest.
+
+        The (url, content_hash) unique constraint makes re-storing an
+        identical body a no-op — same bytes are never stored twice, but
+        every distinct version of a page is kept.
+        """
+        async with self._sessions() as session:
+            result = await session.execute(
+                self._insert(RawPageRow)
+                .values(
+                    site_slug=site_slug,
+                    url=url,
+                    fetched_at=fetched_at,
+                    content_hash=content_hash,
+                    content_type=(content_type or "")[:128] or None,
+                    body_size=len(body),
+                    body=gzip.compress(body),
+                )
+                .on_conflict_do_nothing(index_elements=["url", "content_hash"])
+            )
+            await session.commit()
+            return result.rowcount == 1
+
+    async def get_raw_page(
+        self, url: str, content_hash: str
+    ) -> tuple[bytes, str | None] | None:
+        """(uncompressed body, content_type) for one stored version."""
+        async with self._sessions() as session:
+            row = (
+                await session.execute(
+                    select(RawPageRow).where(
+                        RawPageRow.url == url,
+                        RawPageRow.content_hash == content_hash,
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            return (gzip.decompress(row.body), row.content_type)
+
+    async def delete_raw_older_than(self, cutoff: datetime) -> int:
+        """Retention cleanup — only invoked when raw_retention_days > 0.
+
+        Keys on fetched_at: the age of the captured version, not of the row.
+        """
+        async with self._sessions() as session:
+            result = await session.execute(
+                delete(RawPageRow).where(RawPageRow.fetched_at < cutoff)
+            )
+            await session.commit()
+            return int(result.rowcount or 0)
 
     async def record_selector_health(
         self, site_slug: str, field: str, strategy_index: int, ok: bool
