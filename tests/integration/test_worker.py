@@ -177,7 +177,11 @@ class TestWorkerFailures:
         fixture_server.transient_failures_left = 2
 
         before = metrics.RETRIES_TOTAL.labels(cfg.slug)._value.get()
-        await worker.process(CrawlJob(site_slug=cfg.slug, url=url))
+        job = CrawlJob(site_slug=cfg.slug, url=url)
+        # Retryable failures defer instead of sleeping: two re-deliveries
+        # (attempt counter on the job), then the fetch succeeds.
+        for _ in range(3):
+            await worker.process(job)
         after = metrics.RETRIES_TOTAL.labels(cfg.slug)._value.get()
 
         assert (after - before) == 2.0  # exactly two retries, then success
@@ -198,7 +202,10 @@ class TestWorkerFailures:
         worker = make_worker(registry, repository, http_client, queue)
         url = f"{fixture_server.base_url}/errors/sustained"
 
-        await worker.process(CrawlJob(site_slug=cfg.slug, url=url))
+        job = CrawlJob(site_slug=cfg.slug, url=url)
+        # max_retries=1: first delivery defers, second is exhausted.
+        await worker.process(job)
+        await worker.process(job)
         state = await repository.get_state(url)
         assert state is not None
         assert state.state == CrawlStateEnum.ERROR

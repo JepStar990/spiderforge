@@ -75,6 +75,16 @@ class CircuitOpenError(FetchError):
     """The domain's circuit breaker is OPEN — fail fast, do not call the target."""
 
 
+class RetryableDefer(Exception):
+    """Fetch should retry after a backoff — the worker re-queues the job
+    instead of sleeping in the slot (#51). The delay is the caller's
+    decision; the attempt counter travels with the job."""
+
+    def __init__(self, delay_s: float) -> None:
+        self.delay_s = delay_s
+        super().__init__(f"defer retry {delay_s}s")
+
+
 class RateLimitError(SpiderforgeError):
     """Internal rate-limiter misconfiguration."""
 
