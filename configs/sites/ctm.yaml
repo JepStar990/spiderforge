@@ -1,0 +1,73 @@
+slug: ctm
+name: ctm.co.za
+version: 1
+schema_version: 1
+base_url: https://ctm.co.za
+urls:
+- https://ctm.co.za/year-end-sale/shop-all-sale-products-category.html
+- https://www.ctm.co.za/bathrooms/shop-by-bathroom-category.html
+- https://www.ctm.co.za/media/catalog/product/v/t/vt1kch00353a_-_kilimanjaro_chwaka_slate_slip_resistant_porcelain_floor_tile_-_350_x_350mm_5_.webp?width=720&amp;store=ZA&amp;image-type=small_image
+- https://www.ctm.co.za/kilimanjaro-chwaka-slate-slip-resistant-porcelain-floor-tile-350-x-350mm-vt1kch00353a-v1-product.html
+- https://www.ctm.co.za/kilimanjaro-namib-duo-mosaic-283-x-283mm-product.html
+- https://www.ctm.co.za/kilimanjaro-inyathi-stone-mosaic-300-x-300mm-product.html
+- https://www.ctm.co.za/dover-grey-ecotec-rectified-slip-resistant-hard-body-floor-tile-600-x-600mm-sp1cdo20a1-v1-product.html
+- https://www.ctm.co.za/deep-blue-white-pool-blend-shiny-glass-mosaic-300-x-300mm-gs-gsmo00111-product.html
+- https://www.ctm.co.za/kilimanjaro-mazoni-grey-slip-resistant-porcelain-floor-tile-350-x-350mm-vt1kma20353a-v1-product.html
+- https://www.ctm.co.za/kilimanjaro-edge-tshukudu-grey-rectified-matt-porcelain-floor-tile-420-x-650mm-vt1kts20651a-product.html
+- https://www.ctm.co.za/kilimanjaro-edge-talek-charcoal-slip-resistant-rectified-matt-porcelain-floor-tile-420-x-650mm-vt1kta81653a-product.html
+- https://www.ctm.co.za/cape-klompie-ebony-grey-paver-tile-225-x-35mm-product.html
+- https://www.ctm.co.za/cape-brick-paver-tile-225-x-35mm-ftcl0070-product.html
+- https://www.ctm.co.za/clio-grey-matt-glazed-porcelain-floor-tile-200-x-200mm-dctie1005-product.html
+- https://www.ctm.co.za/kilimanjaro-african-grey-slip-resistant-stone-look-matt-porcelain-floor-tile-350-x-350mm-product.html
+- https://www.ctm.co.za/skyline-grey-ecotec-slip-resistant-glazed-porcelain-floor-tile-800-x-800mm-product.html
+- https://www.ctm.co.za/zest-charcoal-rectified-slip-resistant-glazed-porcelain-floor-tile-600-x-600mm-gr1cze81rsr10k-product.html
+- https://www.ctm.co.za/kilimanjaro-edge-rooibok-slate-slip-resistant-rectified-matt-porcelain-floor-tile-420-x-650mm-vt1kro92653a-product.html
+- https://www.ctm.co.za/idaho-grey-slip-resistant-ceramic-floor-tile-600-x-600mm-pg1uida2105na-product.html
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: false
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
+- name: price_cents
+  type: price_cents
+  required: true
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].offers[0].price | [0]
+- name: image
+  type: url
+  required: false
+  default: ''
+  strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].image | [0]
+  - kind: css
+    selector: meta[property="og:image"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9

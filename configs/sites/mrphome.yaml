@@ -1,0 +1,57 @@
+slug: mrphome
+name: mrphome.com
+version: 1
+schema_version: 1
+base_url: https://mrphome.com
+urls:
+- https://mrphome.com/en_za/shop/furniture/shop-living-room/coffee-side-tables
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-dining/drinkware
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-kitchen/cooking-baking
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-kitchen/kitchen-accessories
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-kitchen/kitchen-appliances
+- https://mrphome.com/en_za/shop/home-decor/shop-decor/home-fragrances
+- https://mrphome.com/en_za/shop/home-decor/shop-living-room/curtains-blinds
+- https://mrphome.com/en_za/shop/home-decor/shop-decor/mirrors
+- https://mrphome.com/en_za/shop/home-decor/shop-lighting
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-dining/cutlery
+- https://mrphome.com/en_za/shop/home-decor/shop-living-room/cushions-covers-inners
+- https://mrphome.com/en_za/shop/outdoor/shop-beach
+- https://mrphome.com/en_za/shop/christmas/shop-the-gift-guide
+- https://mrphome.com/en_za/shop/home-decor/shop-decor/wall-art
+- https://mrphome.com/en_za/shop/kitchen-dining/shop-kitchen/cleaning-laundry
+- https://mrphome.com/en_za/shop/furniture/shop-made-to-order
+sitemap_urls: []
+crawl_interval_seconds: 86400
+respect_robots: true
+request_timeout_s: 30.0
+user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
+items:
+  kind: single
+fields:
+- name: name
+  type: str
+  required: true
+  strategies:
+  - kind: css
+    selector: h1
+  - kind: css
+    selector: meta[property="og:title"]
+    attribute: content
+rate_limit:
+  bucket:
+    rate: 1.0
+    burst: 2
+  aimd:
+    initial_concurrency: 1
+    max_concurrency: 3
+  circuit_breaker:
+    failure_threshold: 0.5
+    min_samples: 10
+    recovery_timeout_s: 120.0
+retry:
+  max_retries: 3
+  base_delay_s: 1.0
+  max_delay_s: 60.0
+validation:
+  max_missing_required_ratio: 0.0
+  fill_rate_alert_threshold: 0.9
