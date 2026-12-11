@@ -15,6 +15,7 @@ from spiderforge.config.registry import SiteRegistry
 from spiderforge.contracts.models import CrawlJob
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
+from spiderforge.pipeline.api_discovery import ApiDiscovery
 from spiderforge.pipeline.sitemaps import SitemapIngestion
 from spiderforge.ports import QueueBackend, StorageRepository
 
@@ -32,6 +33,7 @@ class Scheduler:
         refresh_limit_per_site: int = 200,
         sitemaps: SitemapIngestion | None = None,
         raw_retention_days: int = 0,
+        api_discovery: ApiDiscovery | None = None,
     ) -> None:
         self._registry = registry
         self._queue = queue
@@ -40,6 +42,7 @@ class Scheduler:
         self._limit = refresh_limit_per_site
         self._sitemaps = sitemaps
         self._raw_retention_days = raw_retention_days
+        self._api_discovery = api_discovery
 
     async def seed_sites(self) -> int:
         """Enqueue discover jobs for every configured URL not yet seen,
@@ -55,6 +58,8 @@ class Scheduler:
                     seeded += 1
             if self._sitemaps is not None:
                 seeded += await self._sitemaps.seed(site)
+            if self._api_discovery is not None:
+                seeded += await self._api_discovery.seed(site)
         return seeded
 
     async def schedule_due(self) -> int:
