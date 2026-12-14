@@ -246,6 +246,33 @@ languages (info log, nothing enqueued). GDELT's terms require citing
 "GDELT Project" with a link to gdeltproject.org — the generated config
 headers carry it.
 
+## Curated feeds (quality tier)
+
+Five scout-verified broadcaster feed families are generated
+(`scripts/generate_feed_configs.py`, all `feed_extract` — records from
+feed entry metadata, no article fetch):
+
+| Prefix | Family | URL template |
+|---|---|---|
+| `bbc-*` | BBC World Service | `https://feeds.bbci.co.uk/{service}/rss.xml` |
+| `voa-*` | VOA language services | `https://{host}/api/` (per-language hosts) |
+| `dw-*` | DW | `https://rss.dw.com/xml/rss-{code}-all` (en/de/ar/ru only) |
+| `trt-*` | TRT Afrika | `https://www.trtafrika.com/{code}/feed/rss.xml` |
+| `f24-*` | France 24 | `https://www.france24.com/{code}/rss` |
+
+One-off hand-written configs: `isolezwe-zu` (isiZulu), `maroela-af`
+(Afrikaans), `iol-en`, `news24-en` (redirecting feed declared at its
+final URL), `aljazeera-en`, `aljazeera-ar` (rotating UUID — re-scrape
+the homepage when it breaks). BBC live-page items lack pubDate on
+~14% of items — `published` is optional for BBC configs only.
+
+Verified negatives (scouted 2026-12-14, deliberately not configured):
+isiXhosa, Sesotho, Setswana, Sepedi, Tshivenda, Xitsonga, and siSwati
+have no live news feeds; RFI language editions, SBS, and CGTN are
+bot-walled or feedless. Those languages need HTML scraping or another
+strategy — out of scope for this phase. Feeds rot: the worker's
+`feed_fetch_failed`/`feed_empty` warnings are the tripwire.
+
 ## Link discovery (optional frontier)
 
 By default only the URLs in `urls:` (and `sitemap_urls:`) are crawled.
