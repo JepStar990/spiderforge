@@ -364,7 +364,7 @@ class TestFeedIngestion:
                 )
         assert enqueued == 2
         rug = next(job for job in queue.jobs if job.url.endswith("/rug"))
-        assert rug.feed_entry == {
+        assert rug.document_meta == {
             "title": "Rug",
             "link": "https://news.example.com/articles/rug",
             "summary": "Summary for rug",
@@ -384,4 +384,4 @@ class TestFeedIngestion:
                 await ingestion.seed(
                     make_site(["https://news.example.com/feed.xml"])
                 )
-        assert all(job.feed_entry is None for job in queue.jobs)
+        assert all(job.document_meta is None for job in queue.jobs)

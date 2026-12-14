@@ -123,6 +123,7 @@ class FixtureServer:
         self.app.router.add_get("/feed.xml", self._feed)
         self.app.router.add_get("/api/ontd/1/1", self._ontd)
         self.app.router.add_get("/api/ontd/empty", self._ontd_empty)
+        self.app.router.add_get("/api/gdelt", self._gdelt)
 
         self._port: int | None = None
         self._runner: web.AppRunner | None = None
@@ -418,6 +419,26 @@ class FixtureServer:
 <item><title>Tracked</title><link>{base}/page/hello?utm_campaign=test#top</link></item>
 </channel></rss>""",
             content_type="application/xml",
+        )
+
+    async def _gdelt(self, request: web.Request) -> web.Response:
+        """GDELT DOC API artlist shape: external article URLs that
+        metadata-extract jobs must NEVER request."""
+        return web.json_response(
+            {
+                "articles": [
+                    {
+                        "url": "https://news.example.com/articles/hello",
+                        "url_mobile": "",
+                        "title": "Hello",
+                        "seendate": "20261214T174500Z",
+                        "socialimage": "https://news.example.com/img.jpg",
+                        "domain": "news.example.com",
+                        "language": "English",
+                        "sourcecountry": "United Kingdom",
+                    }
+                ]
+            }
         )
 
     async def _log_path(self, request: web.Request, response: web.Response) -> None:

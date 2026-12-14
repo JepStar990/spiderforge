@@ -114,8 +114,8 @@ class TestSiteConfig:
             with pytest.raises(ValidationError):
                 make_site(language=bad)
 
-    async def test_crawl_job_feed_entry_round_trips_json(self) -> None:
-        """feed_entry must survive the arq boundary untouched: the task
+    async def test_crawl_job_document_meta_round_trips_json(self) -> None:
+        """document_meta must survive the arq boundary untouched: the task
         decodes the JSON job dict (stringified datetimes coerced) and the
         strict contract must still accept it."""
         from spiderforge.queue.arq_backend import make_crawl_function
@@ -123,7 +123,7 @@ class TestSiteConfig:
         job = CrawlJob(
             site_slug="demo",
             url="https://demo.example.com/a",
-            feed_entry={"title": "x", "published": "Wed, 10 Dec 2026 10:00:00 +0200"},
+            document_meta={"title": "x", "published": "Wed, 10 Dec 2026 10:00:00 +0200"},
         )
         revived: list[CrawlJob] = []
 
@@ -131,17 +131,38 @@ class TestSiteConfig:
             revived.append(decoded)
 
         await make_crawl_function(process)({}, job.model_dump(mode="json"))
-        assert revived[0].feed_entry == job.feed_entry
-        assert CrawlJob(site_slug="demo", url="https://demo.example.com/a").feed_entry is None
+        assert revived[0].document_meta == job.document_meta
+        assert CrawlJob(site_slug="demo", url="https://demo.example.com/a").document_meta is None
 
-    def test_crawl_job_feed_entry_requires_strings(self) -> None:
-        """_STRICT: a non-str value in feed_entry is a construction bug."""
+    def test_crawl_job_document_meta_requires_strings(self) -> None:
+        """_STRICT: a non-str value in document_meta is a construction bug."""
         with pytest.raises(ValidationError):
             CrawlJob(
                 site_slug="demo",
                 url="https://demo.example.com/a",
-                feed_entry={"title": 1},  # type: ignore[dict-item]
+                document_meta={"title": 1},  # type: ignore[dict-item]
             )
+
+    def test_gdelt_config_bounds(self) -> None:
+        from spiderforge.contracts.models import GdeltConfig
+
+        assert GdeltConfig.model_validate(
+            {"sourcelang": "eng"}
+        ).sourcelang == "eng"
+        assert GdeltConfig.model_validate(
+            {"sourcelang": "eng", "max_records": 250}
+        ).max_records == 250
+        for bad in ({"sourcelang": "ENG"}, {"sourcelang": "english"}):
+            with pytest.raises(ValidationError):
+                GdeltConfig.model_validate(bad)
+        for bad_records in (0, 251):
+            with pytest.raises(ValidationError):
+                GdeltConfig.model_validate({"sourcelang": "eng", "max_records": bad_records})
+
+    def test_site_config_accepts_gdelt_block(self) -> None:
+        cfg = make_site(gdelt={"sourcelang": "eng"})
+        assert cfg.gdelt is not None
+        assert cfg.gdelt.timespan == "1d"
 
 
 class TestFieldSpec:

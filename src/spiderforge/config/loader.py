@@ -35,14 +35,24 @@ def load_site_config(path: Path) -> SiteConfig:
         raise ConfigError(f"invalid site config {path}: {exc}") from exc
 
     # Sanity: a site must name at least one target source (explicit URLs,
-    # a sitemap, or a feed whose links become the crawl frontier).
-    if not config.urls and not config.sitemap_urls and not config.feed_urls:
-        raise ConfigError(f"{path}: no urls/sitemap_urls/feed_urls declared")
+    # a sitemap, a feed, or a GDELT block whose articles become the crawl
+    # frontier).
+    if (
+        not config.urls
+        and not config.sitemap_urls
+        and not config.feed_urls
+        and config.gdelt is None
+    ):
+        raise ConfigError(f"{path}: no urls/sitemap_urls/feed_urls/gdelt declared")
 
     if config.feed_extract and not config.feed_urls:
         # feed_extract records come from entry metadata — there must be a
         # feed whose entries become the crawl frontier.
         raise ConfigError(f"{path}: feed_extract requires feed_urls")
+
+    if config.gdelt is not None and config.feed_extract:
+        # GDELT sites always metadata-extract; the flag would be a lie.
+        raise ConfigError(f"{path}: gdelt sites always metadata-extract; feed_extract must not be set")
 
     if config.page_actions and not config.requires_js:
         # Page actions run in the browser only — silently ignoring them on

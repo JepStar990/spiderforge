@@ -63,15 +63,15 @@ def pick_proxy(config: SiteConfig, cursor: int) -> tuple[str | None, int]:
     return urls[cursor % len(urls)], cursor + 1
 
 
-def synthetic_feed_result(job: CrawlJob) -> FetchResult:
+def synthetic_document_result(job: CrawlJob) -> FetchResult:
     """FetchResult for a feed-extract job: the entry JSON IS the document.
 
     sort_keys=True keeps the body bytes (and thus content_hash)
     deterministic regardless of dict ordering — the same sha256-of-body
     convention the fetchers use.
     """
-    assert job.feed_entry is not None
-    body = json.dumps(job.feed_entry, sort_keys=True).encode()
+    assert job.document_meta is not None
+    body = json.dumps(job.document_meta, sort_keys=True).encode()
     return FetchResult(
         url=job.url,
         status_code=200,
@@ -155,11 +155,11 @@ class CrawlWorker:
             url=job.url, site_slug=job.site_slug
         )
 
-        if job.feed_entry is not None:
+        if job.document_meta is not None:
             # Feed-extract: entry metadata is the whole document — no
             # HTTP fetch, no robots gate, no rate limiter, no retries
             # (nothing to retry).
-            result = synthetic_feed_result(job)
+            result = synthetic_document_result(job)
             if await self._skip_if_unchanged(config, state, result):
                 return
             await self._content_stage(result, config, state)

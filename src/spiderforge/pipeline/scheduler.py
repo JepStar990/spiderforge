@@ -17,6 +17,7 @@ from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline.api_discovery import ApiDiscovery
 from spiderforge.pipeline.feeds import FeedIngestion
+from spiderforge.pipeline.gdelt import GdeltDiscovery
 from spiderforge.pipeline.sitemaps import SitemapIngestion
 from spiderforge.ports import QueueBackend, StorageRepository
 
@@ -36,6 +37,7 @@ class Scheduler:
         raw_retention_days: int = 0,
         api_discovery: ApiDiscovery | None = None,
         feeds: FeedIngestion | None = None,
+        gdelt: GdeltDiscovery | None = None,
     ) -> None:
         self._registry = registry
         self._queue = queue
@@ -46,6 +48,7 @@ class Scheduler:
         self._raw_retention_days = raw_retention_days
         self._api_discovery = api_discovery
         self._feeds = feeds
+        self._gdelt = gdelt
 
     async def seed_sites(self) -> int:
         """Enqueue discover jobs for every configured URL not yet seen,
@@ -65,32 +68,36 @@ class Scheduler:
                 seeded += await self._api_discovery.seed(site)
             if self._feeds is not None:
                 seeded += await self._feeds.seed(site)
+            if self._gdelt is not None:
+                seeded += await self._gdelt.seed(site)
         return seeded
 
     async def schedule_due(self) -> int:
         """Enqueue refresh jobs for URLs whose crawl interval elapsed.
 
-        Feed-extract sites refresh against the current feed entry, not
-        the article page: the cached entry is re-attached, and a due
-        URL that has left the feed is skipped (logged) rather than
-        fetched as HTML — json-only selectors would quarantine it.
+        Metadata-extract sites (feed_extract, gdelt) refresh against the
+        current metadata document, not the article page: the cached
+        entry is re-attached, and a due URL that has left the window is
+        skipped (logged) rather than fetched as HTML — json-only
+        selectors would quarantine it.
         """
         scheduled = 0
         now = datetime.now(UTC)
         for site in self._registry.all().values():
             due = await self._storage.list_due(site.slug, now, limit=self._limit)
             for state in due:
-                if site.feed_extract:
-                    entry = await self._entry_for(site, state.url)
-                    if entry is None:
-                        log.info("feed_entry_missing", site=site.slug, url=state.url)
+                if site.feed_extract or site.gdelt is not None:
+                    meta = await self._document_meta_for(site, state.url)
+                    if meta is None:
+                        kind = "feed_entry_missing" if site.feed_extract else "gdelt_entry_missing"
+                        log.info(kind, site=site.slug, url=state.url)
                         continue
                     await self._queue.put(
                         CrawlJob(
                             site_slug=site.slug,
                             url=state.url,
                             kind="refresh",
-                            feed_entry=entry,
+                            document_meta=meta,
                         )
                     )
                 else:
@@ -100,14 +107,21 @@ class Scheduler:
                 scheduled += 1
         return scheduled
 
-    async def _entry_for(self, site: SiteConfig, url: str) -> dict[str, str] | None:
-        """Cached feed entry for a due URL; None when the URL left the
-        feed (or no ingester is wired — bare constructions in tests)."""
-        if self._feeds is None:
-            log.warning("feed_extract_without_ingester", site=site.slug)
+    async def _document_meta_for(
+        self, site: SiteConfig, url: str
+    ) -> dict[str, str] | None:
+        """Cached metadata document for a due URL; None when the URL left
+        the source window (or no ingester is wired — bare constructions
+        in tests)."""
+        if site.feed_extract:
+            if self._feeds is None:
+                log.warning("feed_extract_without_ingester", site=site.slug)
+                return None
+            return (await self._feeds.entries(site)).get(url)
+        if self._gdelt is None:
+            log.warning("gdelt_without_ingester", site=site.slug)
             return None
-        entries = await self._feeds.entries(site)
-        return entries.get(url)
+        return (await self._gdelt.entries(site)).get(url)
 
     async def tick(self) -> None:
         self._registry.reload()
