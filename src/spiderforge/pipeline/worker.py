@@ -10,6 +10,8 @@ and every outcome is logged + metered. Nothing fails silently.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -59,6 +61,27 @@ def pick_proxy(config: SiteConfig, cursor: int) -> tuple[str | None, int]:
         return None, cursor
     urls = config.proxy.urls
     return urls[cursor % len(urls)], cursor + 1
+
+
+def synthetic_feed_result(job: CrawlJob) -> FetchResult:
+    """FetchResult for a feed-extract job: the entry JSON IS the document.
+
+    sort_keys=True keeps the body bytes (and thus content_hash)
+    deterministic regardless of dict ordering — the same sha256-of-body
+    convention the fetchers use.
+    """
+    assert job.feed_entry is not None
+    body = json.dumps(job.feed_entry, sort_keys=True).encode()
+    return FetchResult(
+        url=job.url,
+        status_code=200,
+        headers={"content-type": "application/json"},
+        body=body,
+        content_hash=hashlib.sha256(body).hexdigest(),
+        fetched_at=datetime.now(UTC),
+        fetch_ms=0.0,
+        source=FetchSource.NETWORK,
+    )
 
 
 class CrawlWorker:
@@ -132,6 +155,16 @@ class CrawlWorker:
             url=job.url, site_slug=job.site_slug
         )
 
+        if job.feed_entry is not None:
+            # Feed-extract: entry metadata is the whole document — no
+            # HTTP fetch, no robots gate, no rate limiter, no retries
+            # (nothing to retry).
+            result = synthetic_feed_result(job)
+            if await self._skip_if_unchanged(config, state, result):
+                return
+            await self._content_stage(result, config, state)
+            return  # no link/plugin discovery on synthetic documents
+
         # One proxy per job (round-robin across the site's proxy list);
         # robots.txt goes through the same transport as the fetch itself.
         proxy, cursor = pick_proxy(config, self._proxy_cursors.get(job.site_slug, 0))
@@ -189,11 +222,7 @@ class CrawlWorker:
             await self._storage.upsert_state(state)
             return
 
-        if result.content_hash == state.content_hash and state.content_hash is not None:
-            metrics.HASH_SKIP_TOTAL.labels(config.slug).inc()
-            state.updated_at = datetime.now(UTC)
-            state.next_due_at = make_seed_due_at(config.crawl_interval_seconds)
-            await self._storage.upsert_state(state)
+        if await self._skip_if_unchanged(config, state, result):
             return
 
         # Content changed (or first fetch): hand to the content stage.
@@ -269,6 +298,22 @@ class CrawlWorker:
     def _observe_fetch(site: str, status: int | None, latency_ms: float) -> None:
         metrics.HTTP_REQUESTS.labels(site=site, status=str(status or "error")).inc()
         metrics.FETCH_DURATION.labels(site=site).observe(latency_ms / 1000.0)
+
+    async def _skip_if_unchanged(
+        self, config: SiteConfig, state: CrawlState, result: FetchResult
+    ) -> bool:
+        """Hash-equal content: touch the state and skip the content stage.
+
+        Shared by the HTML/API fetch path and the feed-extract path — an
+        unchanged feed entry must not re-extract on every refresh.
+        """
+        if result.content_hash != state.content_hash or state.content_hash is None:
+            return False
+        metrics.HASH_SKIP_TOTAL.labels(config.slug).inc()
+        state.updated_at = datetime.now(UTC)
+        state.next_due_at = make_seed_due_at(config.crawl_interval_seconds)
+        await self._storage.upsert_state(state)
+        return True
 
     async def _skip_disallowed(self, config: SiteConfig, state: CrawlState) -> None:
         """robots.txt says no: log + meter the skip and keep the URL scheduled.

@@ -34,9 +34,15 @@ def load_site_config(path: Path) -> SiteConfig:
     except Exception as exc:  # pydantic.ValidationError or ValueError
         raise ConfigError(f"invalid site config {path}: {exc}") from exc
 
-    # Sanity: a site must name at least one target source (explicit URLs or a sitemap).
-    if not config.urls and not config.sitemap_urls:
-        raise ConfigError(f"{path}: no urls/sitemap_urls declared")
+    # Sanity: a site must name at least one target source (explicit URLs,
+    # a sitemap, or a feed whose links become the crawl frontier).
+    if not config.urls and not config.sitemap_urls and not config.feed_urls:
+        raise ConfigError(f"{path}: no urls/sitemap_urls/feed_urls declared")
+
+    if config.feed_extract and not config.feed_urls:
+        # feed_extract records come from entry metadata — there must be a
+        # feed whose entries become the crawl frontier.
+        raise ConfigError(f"{path}: feed_extract requires feed_urls")
 
     if config.page_actions and not config.requires_js:
         # Page actions run in the browser only — silently ignoring them on

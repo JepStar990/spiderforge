@@ -12,10 +12,11 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 from spiderforge.config.registry import SiteRegistry
-from spiderforge.contracts.models import CrawlJob
+from spiderforge.contracts.models import CrawlJob, SiteConfig
 from spiderforge.monitoring import logging as slog
 from spiderforge.monitoring import metrics
 from spiderforge.pipeline.api_discovery import ApiDiscovery
+from spiderforge.pipeline.feeds import FeedIngestion
 from spiderforge.pipeline.sitemaps import SitemapIngestion
 from spiderforge.ports import QueueBackend, StorageRepository
 
@@ -34,6 +35,7 @@ class Scheduler:
         sitemaps: SitemapIngestion | None = None,
         raw_retention_days: int = 0,
         api_discovery: ApiDiscovery | None = None,
+        feeds: FeedIngestion | None = None,
     ) -> None:
         self._registry = registry
         self._queue = queue
@@ -43,6 +45,7 @@ class Scheduler:
         self._sitemaps = sitemaps
         self._raw_retention_days = raw_retention_days
         self._api_discovery = api_discovery
+        self._feeds = feeds
 
     async def seed_sites(self) -> int:
         """Enqueue discover jobs for every configured URL not yet seen,
@@ -60,20 +63,51 @@ class Scheduler:
                 seeded += await self._sitemaps.seed(site)
             if self._api_discovery is not None:
                 seeded += await self._api_discovery.seed(site)
+            if self._feeds is not None:
+                seeded += await self._feeds.seed(site)
         return seeded
 
     async def schedule_due(self) -> int:
-        """Enqueue refresh jobs for URLs whose crawl interval elapsed."""
+        """Enqueue refresh jobs for URLs whose crawl interval elapsed.
+
+        Feed-extract sites refresh against the current feed entry, not
+        the article page: the cached entry is re-attached, and a due
+        URL that has left the feed is skipped (logged) rather than
+        fetched as HTML — json-only selectors would quarantine it.
+        """
         scheduled = 0
         now = datetime.now(UTC)
         for site in self._registry.all().values():
             due = await self._storage.list_due(site.slug, now, limit=self._limit)
             for state in due:
-                await self._queue.put(
-                    CrawlJob(site_slug=site.slug, url=state.url, kind="refresh")
-                )
+                if site.feed_extract:
+                    entry = await self._entry_for(site, state.url)
+                    if entry is None:
+                        log.info("feed_entry_missing", site=site.slug, url=state.url)
+                        continue
+                    await self._queue.put(
+                        CrawlJob(
+                            site_slug=site.slug,
+                            url=state.url,
+                            kind="refresh",
+                            feed_entry=entry,
+                        )
+                    )
+                else:
+                    await self._queue.put(
+                        CrawlJob(site_slug=site.slug, url=state.url, kind="refresh")
+                    )
                 scheduled += 1
         return scheduled
+
+    async def _entry_for(self, site: SiteConfig, url: str) -> dict[str, str] | None:
+        """Cached feed entry for a due URL; None when the URL left the
+        feed (or no ingester is wired — bare constructions in tests)."""
+        if self._feeds is None:
+            log.warning("feed_extract_without_ingester", site=site.slug)
+            return None
+        entries = await self._feeds.entries(site)
+        return entries.get(url)
 
     async def tick(self) -> None:
         self._registry.reload()

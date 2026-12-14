@@ -371,6 +371,10 @@ class SiteConfig(BaseModel):
     allowed_domains: list[str] = Field(default_factory=list)
     urls: list[str] = Field(default_factory=list)  # explicit target URLs
     sitemap_urls: list[str] = Field(default_factory=list)
+    # RSS/Atom feeds; article links are harvested by feed ingestion.
+    feed_urls: list[str] = Field(default_factory=list)
+    # Build records straight from feed entry metadata — no article fetch.
+    feed_extract: bool = False
     crawl_interval_seconds: int = Field(default=86400, gt=0)
 
     requires_js: bool = False
@@ -387,6 +391,9 @@ class SiteConfig(BaseModel):
 
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
+    # ISO 639 code (lowercase 2-3 letters); injected into every record
+    # payload so a multilingual corpus stays filterable by language.
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
     headers: dict[str, str] = Field(default_factory=dict)
     auth: AuthConfig | None = None  # login-walled / session-gated sites
     proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
@@ -467,6 +474,9 @@ class CrawlJob(BaseModel):
     kind: Literal["discover", "refresh"] = "refresh"
     enqueued_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     attempts: int = 0  # fetch attempts so far; survives queue re-delivery
+    # Feed-extract jobs carry the entry's string metadata as the whole
+    # document; None for every normal (HTML/API) job.
+    feed_entry: dict[str, str] | None = None
 
 
 class CrawlState(BaseModel):

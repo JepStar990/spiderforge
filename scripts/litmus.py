@@ -241,14 +241,17 @@ async def check_e(fixture_server, repository) -> None:
         await asyncio.sleep(0.3)
         recovered = await stack.queue.size() >= 1
 
-        # 2. 503 storm: breaker opens, then recovers when target recovers.
+        # 2. 503 storm: each job defers once (#51: retryable failures
+        # re-queue instead of retrying in the slot), so simulate the queue's
+        # re-delivery — the second attempt exhausts max_retries and lands
+        # in error state. Then the target recovers and crawling resumes.
         storm_url = f"{fixture_server.base_url}/errors/sustained"
         states = []
         for i in range(4):
-            await stack.worker.process(
-                CrawlJob(site_slug="litmus-site", url=f"{storm_url}#s{i}")
-            )
-            states.append((await stack.storage.get_state(f"{storm_url}#s{i}")).state)
+            job = CrawlJob(site_slug="litmus-site", url=f"{storm_url}#s{i}")
+            await stack.worker.process(job)  # delivery 1: defer, attempts -> 1
+            await stack.worker.process(job)  # re-delivery: retries exhausted
+            states.append((await stack.storage.get_state(job.url)).state)
         storm_handled = all(s.value == "error" for s in states)
 
         fixture_server.sustained_healthy = True

@@ -90,6 +90,51 @@ class TestLoadSiteConfig:
         with pytest.raises(ConfigError, match="no urls"):
             load_site_config(path)
 
+    def test_feeds_only_config_loads(self, tmp_path) -> None:
+        """A feed-only news site has no urls/sitemap_urls — the feed links
+        are the whole crawl frontier."""
+        path = tmp_path / "feedsite.yaml"
+        path.write_text(
+            "slug: feedsite\nname: Feed Site\nbase_url: https://news.example.com\n"
+            "feed_urls:\n  - https://news.example.com/feed.xml\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: css, selector: h1}]}\n"
+        )
+        config = load_site_config(path)
+        assert config.slug == "feedsite"
+        assert config.feed_urls == ["https://news.example.com/feed.xml"]
+
+    def test_feed_extract_requires_feed_urls(self, tmp_path) -> None:
+        path = tmp_path / "extract-nofeed.yaml"
+        path.write_text(
+            "slug: x\nname: X\nbase_url: https://x.example.com\n"
+            "urls: [https://x.example.com/a]\nfeed_extract: true\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: json, selector: title}]}\n"
+        )
+        with pytest.raises(ConfigError, match="feed_extract requires feed_urls"):
+            load_site_config(path)
+
+    def test_feed_extract_with_feeds_loads(self, tmp_path) -> None:
+        path = tmp_path / "extract.yaml"
+        path.write_text(
+            "slug: extract\nname: Extract\nbase_url: https://news.example.com\n"
+            "feed_urls: [https://news.example.com/feed.xml]\n"
+            "feed_extract: true\nlanguage: en\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: json, selector: title}]}\n"
+        )
+        config = load_site_config(path)
+        assert config.feed_extract is True
+        assert config.language == "en"
+
+    def test_bad_language_rejected(self, tmp_path) -> None:
+        path = tmp_path / "badlang.yaml"
+        path.write_text(
+            "slug: x\nname: X\nbase_url: https://x.example.com\n"
+            "urls: [https://x.example.com/a]\nlanguage: english\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: css, selector: h1}]}\n"
+        )
+        with pytest.raises(ConfigError):
+            load_site_config(path)
+
 
 class TestLoadAllSites:
     def test_loads_all_and_detects_duplicates(self, tmp_path) -> None:
