@@ -120,6 +120,9 @@ class FixtureServer:
         self.app.router.add_get("/robots.txt", self._robots)
         self.app.router.add_get("/sitemap.xml", self._sitemap_index)
         self.app.router.add_get("/sitemap_products_1.xml", self._sitemap_products)
+        self.app.router.add_get("/feed.xml", self._feed)
+        self.app.router.add_get("/api/ontd/1/1", self._ontd)
+        self.app.router.add_get("/api/ontd/empty", self._ontd_empty)
 
         self._port: int | None = None
         self._runner: web.AppRunner | None = None
@@ -130,6 +133,10 @@ class FixtureServer:
         self.sustained_healthy = False
         self.robots_body = ""
         self.login_count = 0
+        # Every completed response logs its path — tests assert that
+        # feed-extract records never request the article pages.
+        self.request_paths: list[str] = []
+        self.app.on_response_prepare.append(self._log_path)
 
     # ------------------------------------------------------------ lifecycle
 
@@ -156,6 +163,7 @@ class FixtureServer:
         self.sustained_healthy = False
         self.robots_body = ""
         self.login_count = 0
+        self.request_paths.clear()
 
     # ------------------------------------------------------------ routes
 
@@ -389,6 +397,51 @@ class FixtureServer:
 </urlset>""",
             content_type="application/xml",
         )
+
+    async def _feed(self, request: web.Request) -> web.Response:
+        """RSS 2.0 with on-site articles, an off-site link, and one
+        tracking-param+fragment variant that ingestion must normalize."""
+        base = f"http://{request.host}"
+        return web.Response(
+            text=f"""<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<title>Fixture News</title>
+<item><title>Hello</title><link>{base}/page/hello</link>
+<pubDate>Wed, 10 Dec 2026 10:00:00 +0200</pubDate>
+<description>Summary for hello</description>
+<author>Feed Author</author>
+<guid>hello-1</guid></item>
+<item><title>Mutable</title><link>{base}/page/mutable</link>
+<pubDate>Thu, 11 Dec 2026 10:00:00 +0200</pubDate>
+<description>Summary for mutable</description></item>
+<item><title>Offsite</title><link>https://offsite.example.com/x</link></item>
+<item><title>Tracked</title><link>{base}/page/hello?utm_campaign=test#top</link></item>
+</channel></rss>""",
+            content_type="application/xml",
+        )
+
+    async def _log_path(self, request: web.Request, response: web.Response) -> None:
+        self.request_paths.append(request.path)
+
+    async def _ontd(self, request: web.Request) -> web.Response:
+        """A Wikipedia on-this-day shaped response: events with year (one
+        negative BC year), text, and an optional pages list."""
+        return web.json_response(
+            {
+                "events": [
+                    {
+                        "year": 1901,
+                        "text": "Event one happened",
+                        "pages": [{"title": "Page One"}],
+                    },
+                    {"year": -44, "text": "Event two happened", "pages": []},
+                ]
+            }
+        )
+
+    async def _ontd_empty(self, request: web.Request) -> web.Response:
+        """Days with no curated events return an empty list."""
+        return web.json_response({"events": []})
 
     async def _slow(self, request: web.Request) -> web.Response:
         await asyncio.sleep(2.0)

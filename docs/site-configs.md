@@ -12,7 +12,7 @@ name: My Site
 version: 1                   # BUMP whenever selectors change (shadow mode)
 schema_version: 1
 base_url: https://mysite.example.com
-urls:                        # or sitemap_urls:
+urls:                        # or sitemap_urls: / feed_urls:
   - https://mysite.example.com/items/1
 crawl_interval_seconds: 86400
 fields:
@@ -84,6 +84,103 @@ URL is crawled exactly on its schedule. The sitemap fetch itself is
 direct (the robots gate still applies to every page fetch the worker
 performs), and a declared sitemap that yields nothing logs a warning
 rather than crawling silently.
+
+## Feeds (RSS/Atom)
+
+Sites whose content turns over by publication (news, blogs) can declare
+`feed_urls` instead of (or in addition to) hand-listed URLs:
+
+```yaml
+feed_urls:
+  - https://feeds.example.com/world/rss.xml
+  - https://www.example.com/atom.xml
+```
+
+The scheduler expands each declared feed once per day: entry links are
+enqueued as discover jobs — deduped against `crawl_state`, so every
+article is crawled exactly on its schedule, capped at 200 new articles
+per site per day. Only same-site http(s) links survive: fragments and
+tracking query params (`utm_*`, `ocid`, `xtor`, ...) are stripped so the
+same article carrying different tracking noise is not crawled twice.
+The feed fetch itself is direct (the robots gate still applies to every
+article fetch the worker performs), and a declared feed that yields
+nothing logs a warning rather than crawling silently.
+
+A feed-only site needs no `urls:` or `sitemap_urls:` — the feed links
+are the whole crawl frontier.
+
+### Feed-extract mode
+
+For news-style sites, `feed_extract: true` builds records straight from
+the feed entry metadata — **no article HTTP fetch, no robots gate, no
+rate limiting** (nothing is requested):
+
+```yaml
+feed_urls:
+  - https://feeds.example.com/world/rss.xml
+feed_extract: true
+language: en
+retain_raw_html: false     # entry JSON is not worth keeping as raw pages
+fields:
+  - name: title
+    type: str
+    required: true
+    strategies:
+      - kind: json
+        selector: title
+  - name: summary
+    type: str
+    required: false
+    default: ''
+    strategies:
+      - kind: json
+        selector: summary
+  - name: published
+    type: datetime
+    required: true
+    strategies:
+      - kind: json
+        selector: published
+  - name: author
+    type: str
+    required: false
+    default: ''
+    strategies:
+      - kind: json
+        selector: author
+```
+
+The entry fields available to `json` selectors are `title`, `link`,
+`summary`, `author`, `published`, `id`, and `updated` (all strings;
+RFC 822 / ISO dates coerce via the `datetime` type). Refreshes re-read
+the feed: an unchanged entry hash-skips, a changed one re-extracts, and
+a due URL that has left the feed stops refreshing (`feed_entry_missing`
+log line) instead of being fetched as HTML.
+
+Two hard rules for feed-extract configs:
+
+- Every `required` field must resolve via a `kind: json` strategy —
+  there is no HTML document, and the default
+  `max_missing_required_ratio: 0.0` quarantines any batch with a missing
+  required field.
+- Do not mix HTML `urls:` with `feed_extract: true`: explicit URLs are
+  fetched as HTML with json-only selectors (everything quarantines), and
+  their refreshes are skipped once they leave the feed.
+
+## Language tagging
+
+For multilingual corpora, declare the site's language and every stored
+record carries it:
+
+```yaml
+language: en    # ISO 639, lowercase 2-3 letters
+```
+
+The value is injected as the `language` payload key on every record —
+filterable via the repository's payload-key helpers (e.g.
+`RecordRow.payload["language"] == "zu"`). Configs without `language`
+store no key, so existing sites and their record hashes are untouched.
+A real extracted field named `language` wins over the site tag.
 
 ## Link discovery (optional frontier)
 

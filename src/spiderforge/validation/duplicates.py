@@ -69,6 +69,11 @@ def build_records(
     records: list[ScrapedRecord] = []
     for item in extraction.items:
         payload = {k: _jsonable(v) for k, v in item.payload.items()}
+        if config.language:
+            # Corpus-wide filterability: every stored record carries the
+            # site's declared language. setdefault: a real extracted
+            # field named "language" wins over the site tag.
+            payload.setdefault("language", config.language)
         # Empty payloads are KEPT: the validator must see them so an
         # all-failed page is quarantined, never silently dropped.
         record = ScrapedRecord(

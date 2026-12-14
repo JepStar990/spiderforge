@@ -253,6 +253,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     from spiderforge.monitoring.server import start_metrics_server
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
+    from spiderforge.pipeline.feeds import FeedIngestion
     from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
@@ -271,6 +272,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
         raw_retention_days=settings.raw_retention_days,
         api_discovery=ApiDiscovery(stack.storage, stack.queue),
+        feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
     )
 
     async def main_async() -> None:
@@ -314,6 +316,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
     from spiderforge.monitoring.logging import setup_logging
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
+    from spiderforge.pipeline.feeds import FeedIngestion
     from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
@@ -328,6 +331,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         sitemaps=SitemapIngestion(stack.client, stack.storage, stack.queue),
         raw_retention_days=settings.raw_retention_days,
         api_discovery=ApiDiscovery(stack.storage, stack.queue),
+        feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
     )
     print("spiderforge scheduler: running")
     with contextlib.suppress(KeyboardInterrupt):

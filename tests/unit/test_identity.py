@@ -91,3 +91,33 @@ class TestBuildRecordsIdentity:
         records = build_records(extraction, config, url="https://demo.example.com/a")
         assert records[0].business_key is None
         assert records[0].stable_key is None
+
+    def test_language_injected_into_payload_and_hash(self) -> None:
+        from spiderforge.contracts.models import ExtractionResult, RawExtraction
+        from spiderforge.validation.duplicates import canonical_hash
+
+        config = make_config(language="en")
+        extraction = ExtractionResult(items=[RawExtraction(payload={"title": "t"})])
+        records = build_records(extraction, config, url="https://demo.example.com/a")
+        assert records[0].payload["language"] == "en"
+        assert records[0].record_hash == canonical_hash({"title": "t", "language": "en"})
+
+    def test_absent_language_leaves_payload_untouched(self) -> None:
+        """Configs without language produce no key — existing payloads and
+        hashes stay byte-identical, so no re-store happens."""
+        from spiderforge.contracts.models import ExtractionResult, RawExtraction
+
+        config = make_config()
+        extraction = ExtractionResult(items=[RawExtraction(payload={"title": "t"})])
+        records = build_records(extraction, config, url="https://demo.example.com/a")
+        assert "language" not in records[0].payload
+
+    def test_extracted_language_field_is_not_overwritten(self) -> None:
+        from spiderforge.contracts.models import ExtractionResult, RawExtraction
+
+        config = make_config(language="en")
+        extraction = ExtractionResult(
+            items=[RawExtraction(payload={"title": "t", "language": "fr"})]
+        )
+        records = build_records(extraction, config, url="https://demo.example.com/a")
+        assert records[0].payload["language"] == "fr"

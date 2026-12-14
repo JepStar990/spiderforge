@@ -104,6 +104,43 @@ class TestSiteConfig:
         cfg = make_site(allowed_domains=["cdn.example.com"])
         assert cfg.effective_domains() == ["cdn.example.com"]
 
+    def test_language_pattern(self) -> None:
+        assert make_site(language="en").language == "en"
+        assert make_site(language="eng").language == "eng"
+        assert make_site().language is None
+        for bad in ("EN", "english", "e"):
+            with pytest.raises(ValidationError):
+                make_site(language=bad)
+
+    async def test_crawl_job_feed_entry_round_trips_json(self) -> None:
+        """feed_entry must survive the arq boundary untouched: the task
+        decodes the JSON job dict (stringified datetimes coerced) and the
+        strict contract must still accept it."""
+        from spiderforge.queue.arq_backend import make_crawl_function
+
+        job = CrawlJob(
+            site_slug="demo",
+            url="https://demo.example.com/a",
+            feed_entry={"title": "x", "published": "Wed, 10 Dec 2026 10:00:00 +0200"},
+        )
+        revived: list[CrawlJob] = []
+
+        async def process(decoded: CrawlJob) -> None:
+            revived.append(decoded)
+
+        await make_crawl_function(process)({}, job.model_dump(mode="json"))
+        assert revived[0].feed_entry == job.feed_entry
+        assert CrawlJob(site_slug="demo", url="https://demo.example.com/a").feed_entry is None
+
+    def test_crawl_job_feed_entry_requires_strings(self) -> None:
+        """_STRICT: a non-str value in feed_entry is a construction bug."""
+        with pytest.raises(ValidationError):
+            CrawlJob(
+                site_slug="demo",
+                url="https://demo.example.com/a",
+                feed_entry={"title": 1},  # type: ignore[dict-item]
+            )
+
 
 class TestFieldSpec:
     def test_business_key_field(self) -> None:
