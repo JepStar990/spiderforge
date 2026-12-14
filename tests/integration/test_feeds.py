@@ -285,8 +285,8 @@ class TestFeedExtract:
 
         hello = f"{fixture_server.base_url}/page/hello"
         discover = await queue.get()
-        assert discover.feed_entry is not None
-        assert discover.feed_entry["published"].startswith("Wed, 10 Dec 2026")
+        assert discover.document_meta is not None
+        assert discover.document_meta["published"].startswith("Wed, 10 Dec 2026")
 
         worker = make_extract_worker(sqlite_repo, registry, http_client, queue)
         await worker.process(discover)
@@ -352,7 +352,7 @@ class TestFeedExtract:
         assert scheduled == 1
         refresh = await queue.get()
         assert refresh.kind == "refresh"
-        assert refresh.feed_entry == discover.feed_entry
+        assert refresh.document_meta == discover.document_meta
 
         await worker.process(refresh)
 
@@ -404,7 +404,7 @@ class TestFeedExtract:
         scheduled = await fresh_scheduler.schedule_due()
         assert scheduled == 1
         refresh = await fresh_queue.get()
-        assert refresh.feed_entry == discover.feed_entry
+        assert refresh.document_meta == discover.document_meta
         assert fixture_server.request_paths.count("/feed.xml") == 2
 
         await worker.process(refresh)

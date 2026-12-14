@@ -100,7 +100,7 @@ async def test_schedule_due_attaches_cached_entry(tmp_path) -> None:
 
     assert scheduled == 1
     assert queue.jobs[0].kind == "refresh"
-    assert queue.jobs[0].feed_entry == EXPECTED_ENTRY
+    assert queue.jobs[0].document_meta == EXPECTED_ENTRY
 
 
 async def test_schedule_due_reexpands_on_cold_cache(tmp_path) -> None:
@@ -124,7 +124,7 @@ async def test_schedule_due_reexpands_on_cold_cache(tmp_path) -> None:
 
     assert scheduled == 1
     assert requests == 1
-    assert queue.jobs[0].feed_entry == EXPECTED_ENTRY
+    assert queue.jobs[0].document_meta == EXPECTED_ENTRY
 
 
 async def test_due_url_absent_from_feed_is_skipped(tmp_path) -> None:
@@ -155,7 +155,7 @@ async def test_non_feed_site_refresh_jobs_carry_no_entry(tmp_path) -> None:
     scheduled = await scheduler.schedule_due()
 
     assert scheduled == 1
-    assert queue.jobs[0].feed_entry is None
+    assert queue.jobs[0].document_meta is None
 
 
 async def test_feed_extract_without_ingester_skips(tmp_path) -> None:

@@ -307,6 +307,22 @@ class ApiDiscoveryConfig(BaseModel):
     body_template: str | None = None  # POST bodies: {page} substituted
 
 
+class GdeltConfig(BaseModel):
+    """Per-language live-news discovery via the GDELT 2.0 DOC API.
+
+    The stage queries GDELT daily for articles in ``sourcelang`` and
+    attaches each article's metadata to a crawl job as
+    ``CrawlJob.document_meta`` — records are always metadata-extracted,
+    never fetched (the feed-extract mechanics, generalized).
+    """
+
+    model_config = _CONFIG
+
+    sourcelang: str = Field(pattern=r"^[a-z]{3}$")
+    timespan: str = "1d"  # GDELT timespan window (15min/24h/1d/7d/...)
+    max_records: int = Field(default=200, ge=1, le=250)  # GDELT maxrecords cap
+
+
 class AuthConfig(BaseModel):
     """Optional authentication for login-walled or session-gated sites.
 
@@ -401,6 +417,7 @@ class SiteConfig(BaseModel):
     proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites
     api: ApiSourceConfig | None = None  # fetch JSON from the site's backend API
     api_discovery: ApiDiscoveryConfig | None = None  # harvest page URLs from a search API
+    gdelt: GdeltConfig | None = None  # per-language live-news discovery (GDELT DOC API)
 
     items: ItemsConfig = Field(default_factory=ItemsConfig)
     fields: list[FieldSpec] = Field(min_length=1)
@@ -476,9 +493,9 @@ class CrawlJob(BaseModel):
     kind: Literal["discover", "refresh"] = "refresh"
     enqueued_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     attempts: int = 0  # fetch attempts so far; survives queue re-delivery
-    # Feed-extract jobs carry the entry's string metadata as the whole
-    # document; None for every normal (HTML/API) job.
-    feed_entry: dict[str, str] | None = None
+    # Metadata-extract jobs (feeds, GDELT) carry the entry's string
+    # metadata as the whole document; None for every normal (HTML/API) job.
+    document_meta: dict[str, str] | None = None
 
 
 class CrawlState(BaseModel):

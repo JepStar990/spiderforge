@@ -125,6 +125,31 @@ class TestLoadSiteConfig:
         assert config.feed_extract is True
         assert config.language == "en"
 
+    def test_gdelt_only_config_loads(self, tmp_path) -> None:
+        """A GDELT news site has no urls/sitemaps/feeds — the gdelt block
+        is the whole crawl frontier."""
+        path = tmp_path / "gdelt.yaml"
+        path.write_text(
+            "slug: gdelt-eng\nname: GDELT\nbase_url: https://www.gdeltproject.org\n"
+            "language: eng\n"
+            "gdelt: {sourcelang: eng, timespan: 1d, max_records: 200}\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: json, selector: title}]}\n"
+        )
+        config = load_site_config(path)
+        assert config.slug == "gdelt-eng"
+        assert config.gdelt is not None
+        assert config.gdelt.sourcelang == "eng"
+
+    def test_gdelt_with_feed_extract_rejected(self, tmp_path) -> None:
+        path = tmp_path / "gdelt-feed.yaml"
+        path.write_text(
+            "slug: gdelt-eng\nname: GDELT\nbase_url: https://www.gdeltproject.org\n"
+            "gdelt: {sourcelang: eng}\nfeed_extract: true\nfeed_urls: [https://x/feed.xml]\n"
+            "fields:\n  - {name: t, type: str, strategies: [{kind: json, selector: title}]}\n"
+        )
+        with pytest.raises(ConfigError, match="feed_extract must not be set"):
+            load_site_config(path)
+
     def test_bad_language_rejected(self, tmp_path) -> None:
         path = tmp_path / "badlang.yaml"
         path.write_text(

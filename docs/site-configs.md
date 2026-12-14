@@ -216,6 +216,36 @@ Expect the initial backfill to take roughly a minute per language
 census is serial and polite; throttled languages are re-probed once
 after a pause, and a partial census resumes with `--only <lang>`.
 
+## GDELT live news
+
+News across 64 languages with zero per-outlet configs. A `gdelt:`
+block declares a language; the scheduler queries the GDELT 2.0 DOC API
+daily and every record is **metadata-extracted** from GDELT's own
+article metadata (title, seendate, domain, sourcecountry, socialimage)
+— the article page is never fetched, so no per-domain selectors,
+robots checks, or rate limits engage:
+
+```yaml
+gdelt:
+  sourcelang: eng       # 3-letter code (LOOKUP-LANGUAGES.TXT)
+  timespan: 1d          # query window
+  max_records: 200      # daily intake cap (GDELT's own max is 250)
+```
+
+The `gdelt-*.yaml` configs are generated (`scripts/generate_gdelt_configs.py`,
+`--limit`/`--only` for wave control). Refreshes re-attach the cached
+GDELT metadata; a due URL whose article left the query window stops
+refreshing (`gdelt_entry_missing` log) instead of being fetched as
+HTML. `sourcecountry` values are **FIPS 10-4 codes**, not ISO 3166.
+
+GDELT etiquette: one request per 5 seconds per IP (enforced across
+languages and retries), 429s are routine on shared IPs (bounded
+exponential backoff, then a ~15-minute failure cache), and errors can
+arrive as HTTP 200 plain text. Empty results are normal for small
+languages (info log, nothing enqueued). GDELT's terms require citing
+"GDELT Project" with a link to gdeltproject.org — the generated config
+headers carry it.
+
 ## Link discovery (optional frontier)
 
 By default only the URLs in `urls:` (and `sitemap_urls:`) are crawled.

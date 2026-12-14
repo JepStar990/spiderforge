@@ -254,6 +254,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
     from spiderforge.pipeline.feeds import FeedIngestion
+    from spiderforge.pipeline.gdelt import GdeltDiscovery
     from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
@@ -273,6 +274,7 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
         raw_retention_days=settings.raw_retention_days,
         api_discovery=ApiDiscovery(stack.storage, stack.queue),
         feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
+        gdelt=GdeltDiscovery(stack.storage, stack.queue, client=stack.client),
     )
 
     async def main_async() -> None:
@@ -317,6 +319,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
     from spiderforge.pipeline.feeds import FeedIngestion
+    from spiderforge.pipeline.gdelt import GdeltDiscovery
     from spiderforge.pipeline.sitemaps import SitemapIngestion
 
     settings = Settings()
@@ -332,6 +335,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         raw_retention_days=settings.raw_retention_days,
         api_discovery=ApiDiscovery(stack.storage, stack.queue),
         feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
+        gdelt=GdeltDiscovery(stack.storage, stack.queue, client=stack.client),
     )
     print("spiderforge scheduler: running")
     with contextlib.suppress(KeyboardInterrupt):

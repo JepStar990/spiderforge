@@ -11,7 +11,7 @@ with different tracking noise is not crawled twice.
 
 Feed-extract mode (``feed_extract: true``): the entry's string metadata
 (title/summary/published/author/link/id/updated) rides on the crawl job
-as ``CrawlJob.feed_entry`` and is the whole extraction document — the
+as ``CrawlJob.document_meta`` and is the whole extraction document — the
 worker never fetches the article page. The scheduler also re-attaches
 the cached entry to refresh jobs so re-crawls stay feed-backed.
 
@@ -42,7 +42,7 @@ _TTL_S = 86400.0  # one expansion per site per day
 _MAX_ENQUEUED = 200
 _TRACKING_PARAM_RE = re.compile(r"^(utm_|fbclid|ocid|xtor|at_|cmpid|mc_)", re.I)
 # feedparser's plain string fields — the *_parsed struct_times and
-# *_detail dicts are never included (CrawlJob.feed_entry must be
+# *_detail dicts are never included (CrawlJob.document_meta must be
 # JSON-safe strings only).
 _ENTRY_FIELDS = ("title", "link", "summary", "author", "published", "id", "updated")
 
@@ -78,7 +78,7 @@ def feed_entries(content: bytes) -> dict[str, dict[str, str]]:
 
     Only feedparser's plain string fields are kept (never *_parsed
     struct_times or *_detail dicts) so the dict is JSON-safe for
-    CrawlJob.feed_entry — and strict: missing, empty, and non-str
+    CrawlJob.document_meta — and strict: missing, empty, and non-str
     values are dropped, never stored as None. The link is overwritten
     with the cleaned URL so a ``json`` selector on ``link`` yields the
     canonical URL. First entry wins on a cleaned-link collision
@@ -138,7 +138,7 @@ class FeedIngestion:
                     site_slug=config.slug,
                     url=url,
                     kind="discover",
-                    feed_entry=entry if config.feed_extract else None,
+                    document_meta=entry if config.feed_extract else None,
                 )
             )
             enqueued += 1
