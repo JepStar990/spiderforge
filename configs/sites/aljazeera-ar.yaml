@@ -1,0 +1,35 @@
+# Hand-written curated feed config — verified 2026-12-14.
+# The Arabic feed URL is a rotating UUID published on the aljazeera.net
+# homepage (<link rel=alternate>). If the feed starts failing, re-scrape
+# the homepage and update feed_urls.
+slug: aljazeera-ar
+name: Al Jazeera (Arabic)
+version: 1
+schema_version: 1
+base_url: https://www.aljazeera.net
+feed_urls:
+  - https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9
+feed_extract: true
+language: ar
+crawl_interval_seconds: 86400
+retain_raw_html: false
+fields:
+  - name: title
+    type: str
+    required: true
+    strategies:
+      - kind: json
+        selector: title
+  - name: summary
+    type: str
+    required: false
+    default: ''
+    strategies:
+      - kind: json
+        selector: summary
+  - name: published
+    type: datetime
+    required: true
+    strategies:
+      - kind: json
+        selector: published

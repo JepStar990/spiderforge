@@ -1,0 +1,32 @@
+# Hand-written curated feed config — verified 2026-12-14.
+slug: iol-en
+name: IOL (English)
+version: 1
+schema_version: 1
+base_url: https://www.iol.co.za
+feed_urls:
+  - https://iol.co.za/rss/
+feed_extract: true
+language: en
+crawl_interval_seconds: 86400
+retain_raw_html: false
+fields:
+  - name: title
+    type: str
+    required: true
+    strategies:
+      - kind: json
+        selector: title
+  - name: summary
+    type: str
+    required: false
+    default: ''
+    strategies:
+      - kind: json
+        selector: summary
+  - name: published
+    type: datetime
+    required: true
+    strategies:
+      - kind: json
+        selector: published

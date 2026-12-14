@@ -1,0 +1,34 @@
+# Hand-written curated feed config — verified 2026-12-14.
+# /rss redirects twice to the Arc outbound feed; the final URL is
+# declared directly so the config never depends on redirect handling.
+slug: news24-en
+name: News24 (English)
+version: 1
+schema_version: 1
+base_url: https://www.news24.com
+feed_urls:
+  - https://www.news24.com/arc/outboundfeeds/rss/?outputType=xml
+feed_extract: true
+language: en
+crawl_interval_seconds: 86400
+retain_raw_html: false
+fields:
+  - name: title
+    type: str
+    required: true
+    strategies:
+      - kind: json
+        selector: title
+  - name: summary
+    type: str
+    required: false
+    default: ''
+    strategies:
+      - kind: json
+        selector: summary
+  - name: published
+    type: datetime
+    required: true
+    strategies:
+      - kind: json
+        selector: published
