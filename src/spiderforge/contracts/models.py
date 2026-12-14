@@ -391,9 +391,11 @@ class SiteConfig(BaseModel):
 
     request_timeout_s: float = Field(default=30, gt=0)
     user_agent: str | None = None
-    # ISO 639 code (lowercase 2-3 letters); injected into every record
-    # payload so a multilingual corpus stays filterable by language.
-    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
+    # Language code (lowercase 2-3 letter segments, optionally qualified
+    # like be-tarask/zh-min-nan, or a project code like simple — the
+    # Wikimedia site-matrix shape); injected into every record payload so
+    # a multilingual corpus stays filterable by language.
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,10}(-[a-z]{2,10})*$")
     headers: dict[str, str] = Field(default_factory=dict)
     auth: AuthConfig | None = None  # login-walled / session-gated sites
     proxy: ProxyConfig | None = None  # datacenter-IP-blocked sites

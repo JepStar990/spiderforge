@@ -173,7 +173,7 @@ For multilingual corpora, declare the site's language and every stored
 record carries it:
 
 ```yaml
-language: en    # ISO 639, lowercase 2-3 letters
+language: en    # lowercase 2-3 letter segments, optionally qualified (be-tarask), or a project code (simple)
 ```
 
 The value is injected as the `language` payload key on every record —
@@ -181,6 +181,40 @@ filterable via the repository's payload-key helpers (e.g.
 `RecordRow.payload["language"] == "zu"`). Configs without `language`
 store no key, so existing sites and their record hashes are untouched.
 A real extracted field named `language` wins over the site tag.
+
+## Wikipedia On this day (Wikimedia wave)
+
+The `wiki-ontd-*.yaml` configs are **generated, not hand-written**:
+
+```
+uv run python scripts/generate_wiki_ontd.py --dry-run --limit 3   # census + preview
+uv run python scripts/generate_wiki_ontd.py --limit 15            # write the first wave
+```
+
+The generator enumerates Wikipedia's language editions (site matrix),
+census-probes each one's REST on-this-day feed once, and emits one
+config per edition with curated content — 366 date URLs each,
+`language:` tagged, harvesting all five type lists (selected, births,
+deaths, events, holidays) into `{year, text, page_title}` records.
+Only a minority of editions have content; empty ones are skipped, so
+the census decides the wave size. Rerun periodically (wikis gain
+curators, codes move); regeneration replaces files wholesale with
+`version: 1` — selector changes happen inside the generator only.
+
+Two deliberate choices for this source:
+
+- `respect_robots: false` — `*.wikipedia.org/robots.txt` disallows
+  `/api/` for generic wiki-UI crawlers; access to this public feed is
+  governed by Wikimedia's [User-Agent
+  policy](https://foundation.wikimedia.org/wiki/Policy:User-Agent_policy)
+  instead, honoured via the generated `user_agent`.
+- `retain_raw_html: false` — feed days are ~1-2MB of JSON; daily raw
+  snapshots are noise.
+
+Expect the initial backfill to take roughly a minute per language
+(~1 req/s per wiki, ETag/304 makes the daily refresh near-free). The
+census is serial and polite; throttled languages are re-probed once
+after a pause, and a partial census resumes with `--only <lang>`.
 
 ## Link discovery (optional frontier)
 

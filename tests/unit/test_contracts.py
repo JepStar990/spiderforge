@@ -107,8 +107,10 @@ class TestSiteConfig:
     def test_language_pattern(self) -> None:
         assert make_site(language="en").language == "en"
         assert make_site(language="eng").language == "eng"
+        assert make_site(language="be-tarask").language == "be-tarask"
+        assert make_site(language="simple").language == "simple"
         assert make_site().language is None
-        for bad in ("EN", "english", "e"):
+        for bad in ("EN", "e", "zh_CN"):
             with pytest.raises(ValidationError):
                 make_site(language=bad)
 

@@ -129,7 +129,7 @@ class TestLoadSiteConfig:
         path = tmp_path / "badlang.yaml"
         path.write_text(
             "slug: x\nname: X\nbase_url: https://x.example.com\n"
-            "urls: [https://x.example.com/a]\nlanguage: english\n"
+            "urls: [https://x.example.com/a]\nlanguage: zh_CN\n"
             "fields:\n  - {name: t, type: str, strategies: [{kind: css, selector: h1}]}\n"
         )
         with pytest.raises(ConfigError):
