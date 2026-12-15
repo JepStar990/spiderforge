@@ -371,6 +371,12 @@ class ValidationConfig(BaseModel):
     max_missing_required_ratio: float = Field(default=0.0, ge=0, le=1)
     # Alert when a field's fill rate (over the sliding window) drops below this.
     fill_rate_alert_threshold: float = Field(default=0.9, ge=0, le=1)
+    # Per-record gating instead of batch-fatal quarantine: a failed batch is
+    # split — records missing a required field are quarantined individually,
+    # complete records are stored. The batch fill-rate verdict still runs and
+    # drives the alert signal. Off by default so existing sites keep
+    # batch-atomic quarantine.
+    partial_batches: bool = False
 
 
 class SiteConfig(BaseModel):
@@ -581,3 +587,8 @@ class ValidationReport(BaseModel):
     anomalies: list[Anomaly] = Field(default_factory=list)
     schema_fingerprint: str = ""
     drift_detected: bool = False
+    # partial_batches sites: the per-record split outcome (0/0 = not
+    # applicable, i.e. the site is batch-atomic). Records themselves are
+    # not embedded — the quarantine rows already persist each payload.
+    store_count: int = 0
+    quarantine_count: int = 0

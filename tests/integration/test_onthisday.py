@@ -25,7 +25,7 @@ from spiderforge.pipeline.stages import ExtractValidateStoreStage
 from spiderforge.queue import MemoryQueue
 from spiderforge.storage import SQLiteRepository
 from spiderforge.storage.db import build_engine, build_session_factory, ensure_schema
-from spiderforge.storage.models import RecordRow
+from spiderforge.storage.models import QuarantineRow, RecordRow
 from spiderforge.validation import ContractValidator, QuarantineGate
 from tests.integration.fixture_server import FixtureServer
 
@@ -37,9 +37,12 @@ schema_version: 1
 base_url: {base}
 urls:
   - {base}/api/ontd/1/1
+  - {base}/api/ontd/partial
   - {base}/api/ontd/empty
 crawl_interval_seconds: 3600
 retain_raw_html: false
+validation:
+  partial_batches: true
 items:
   kind: json
   selector: events
@@ -131,6 +134,40 @@ class TestOnThisDay:
         # BC years are negative; an event with no pages defaults page_title.
         assert by_text["Event two happened"]["year"] == -44
         assert by_text["Event two happened"]["page_title"] == ""
+
+    async def test_partial_batches_store_complete_and_quarantine_incomplete(
+        self,
+        fixture_server: FixtureServer,
+        sqlite_repo: SQLiteRepository,
+        http_client,
+        tmp_path: Path,
+    ) -> None:
+        """A day with one year-less event: the two complete events are
+        stored, the incomplete one is quarantined — not the whole batch."""
+        (tmp_path / "wiki-ontd.yaml").write_text(
+            SITE_YAML.replace("{base}", fixture_server.base_url)
+        )
+        registry = SiteRegistry(tmp_path)
+        worker = make_worker(sqlite_repo, registry, http_client)
+
+        url = f"{fixture_server.base_url}/api/ontd/partial"
+        await worker.process(CrawlJob(site_slug="wiki-ontd", url=url))
+
+        async with sqlite_repo._sessions() as session:  # test-introspection only
+            records = (await session.execute(select(RecordRow))).scalars().all()
+            quarantined = (
+                await session.execute(select(QuarantineRow))
+            ).scalars().all()
+
+        assert {r.payload["text"] for r in records} == {
+            "Event one happened",
+            "Event two happened",
+        }
+        assert len(quarantined) == 1
+        assert quarantined[0].payload["text"] == "Event three has no year"
+        state = await sqlite_repo.get_state(url)
+        assert state is not None
+        assert state.state.value == "active"
 
     async def test_empty_events_day_stores_nothing_and_stays_active(
         self,

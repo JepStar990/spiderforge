@@ -65,7 +65,20 @@ whose output the declared type cannot accept (for example `to_float` on
 an `int` field).
 
 `required: true` fields gate storage: batches with missing required fields
-are **quarantined**.
+are **quarantined**. By default that gate is batch-fatal — a single
+incomplete record quarantines the whole batch, so a systemic breakage is
+loud and the corpus stays clean. Feeds whose source legitimately
+contains incomplete entries (a few year-less on-this-day events, say)
+can opt into per-record gating instead:
+
+```yaml
+validation:
+  partial_batches: true     # store complete records, quarantine only incomplete ones
+```
+
+The batch-level fill-rate verdict still runs and drives the alert
+signal; only the data flow splits. Keep it off (the default) unless the
+batch-fatal behaviour demonstrably amplifies a benign source tail.
 
 ## Sitemaps
 
@@ -210,6 +223,9 @@ Two deliberate choices for this source:
   instead, honoured via the generated `user_agent`.
 - `retain_raw_html: false` — feed days are ~1-2MB of JSON; daily raw
   snapshots are noise.
+- `validation.partial_batches: true` — the feed occasionally omits
+  `year` on individual entries; per-record gating quarantines those
+  entries instead of condemning the whole day-batch (issue #64).
 
 Expect the initial backfill to take roughly a minute per language
 (~1 req/s per wiki, ETag/304 makes the daily refresh near-free). The
@@ -349,6 +365,11 @@ volatile key fragments identity across queries.
           - name: regex_extract
             args: ["([^/]+?)-[0-9]{8}(?:-[0-9]+)?$"]
   ```
+
+Both columns are `varchar(256)`: keys are stored verbatim when short;
+overlong keys (e.g. wiki-ontd marks the whole event text as its
+business key) are replaced with their sha256, so identity stays unique
+without truncation collisions.
 
 ## robots.txt
 

@@ -126,6 +126,10 @@ class TestBuildConfig:
         assert cfg["rate_limit"]["bucket"]["rate"] == 1.0
         assert cfg["rate_limit"]["aimd"]["max_concurrency"] == 2
         assert cfg["retry"]["max_retries"] == 3
+        # Year-less feed entries must quarantine individually, not sink
+        # the whole day-batch (issue #64).
+        assert cfg["validation"]["partial_batches"] is True
+        assert cfg["validation"]["max_missing_required_ratio"] == 0.0
         ua = cfg["user_agent"]
         assert ua.startswith("SpiderforgeBot/0.1 (")
         assert "python-httpx/" in ua

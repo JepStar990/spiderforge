@@ -122,6 +122,7 @@ class FixtureServer:
         self.app.router.add_get("/sitemap_products_1.xml", self._sitemap_products)
         self.app.router.add_get("/feed.xml", self._feed)
         self.app.router.add_get("/api/ontd/1/1", self._ontd)
+        self.app.router.add_get("/api/ontd/partial", self._ontd_partial)
         self.app.router.add_get("/api/ontd/empty", self._ontd_empty)
         self.app.router.add_get("/api/gdelt", self._gdelt)
 
@@ -456,6 +457,23 @@ class FixtureServer:
                         "pages": [{"title": "Page One"}],
                     },
                     {"year": -44, "text": "Event two happened", "pages": []},
+                ]
+            }
+        )
+
+    async def _ontd_partial(self, request: web.Request) -> web.Response:
+        """A day where one event lacks its year — partial_batches sites
+        store the complete events and quarantine the incomplete one."""
+        return web.json_response(
+            {
+                "events": [
+                    {
+                        "year": 1901,
+                        "text": "Event one happened",
+                        "pages": [{"title": "Page One"}],
+                    },
+                    {"year": -44, "text": "Event two happened", "pages": []},
+                    {"text": "Event three has no year", "pages": []},
                 ]
             }
         )
