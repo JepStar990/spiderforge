@@ -71,6 +71,35 @@ class TestStableKey:
         assert stable_key({"sku": "A"}, config) == "A"
 
 
+class TestBoundedIdentityKeys:
+    def test_short_key_stays_readable(self) -> None:
+        config = config_with_keys(["sku"], [])
+        assert business_key({"sku": "PRIME-4650A"}, config) == "PRIME-4650A"
+
+    def test_overlong_key_becomes_sha256(self) -> None:
+        """varchar(256) columns: overlong keys hash to 64 chars instead of
+        truncating (truncation would merge distinct long values)."""
+        import hashlib
+
+        config = config_with_keys(["text"], [])
+        long_text = "Event one happened " * 40  # 800 chars
+        key = business_key({"text": long_text}, config)
+        assert len(key) == 64
+        assert key == hashlib.sha256(long_text.encode()).hexdigest()
+
+    def test_overlong_key_is_stable_across_calls(self) -> None:
+        config = config_with_keys(["text"], [])
+        long_text = "x" * 300
+        assert business_key({"text": long_text}, config) == business_key(
+            {"text": long_text}, config
+        )
+
+    def test_overlong_stable_key_bounded_too(self) -> None:
+        config = config_with_keys([], ["slug"])
+        long_slug = "y" * 300
+        assert len(stable_key({"slug": long_slug}, config)) == 64
+
+
 class TestBuildRecordsIdentity:
     def test_records_carry_both_keys(self) -> None:
         config = config_with_keys(["sku"], ["slug"])

@@ -27,6 +27,20 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+# records.business_key / stable_key are varchar(256) — keys stay readable
+# when short, collision-safe when overlong.
+MAX_IDENTITY_KEY_CHARS = 256
+
+
+def _bound_identity_key(key: str) -> str:
+    """Keep the key readable when short; replace overlong keys with their
+    sha256 (64 chars, deterministic) instead of truncating — truncation
+    would merge distinct long values sharing a prefix."""
+    if len(key) <= MAX_IDENTITY_KEY_CHARS:
+        return key
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
 def _concatenated_key(
     payload: dict[str, Any], config: SiteConfig, *, stable: bool
 ) -> str | None:
@@ -39,7 +53,7 @@ def _concatenated_key(
     parts = [str(payload.get(name, "")) for name in key_fields]
     if any(not p for p in parts):
         return None
-    return "|".join(parts)
+    return _bound_identity_key("|".join(parts))
 
 
 def business_key(payload: dict[str, Any], config: SiteConfig) -> str | None:
