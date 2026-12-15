@@ -211,6 +211,10 @@ def build_config(info: LanguageInfo, host_template: str = HOST_TEMPLATE) -> dict
         "validation": {
             "max_missing_required_ratio": 0.0,
             "fill_rate_alert_threshold": 0.9,
+            # The feed occasionally omits year on individual entries:
+            # per-record gating quarantines those entries instead of the
+            # whole day-batch (issue #64).
+            "partial_batches": True,
         },
     }
 

@@ -433,3 +433,4 @@ retry:
 validation:
   max_missing_required_ratio: 0.0
   fill_rate_alert_threshold: 0.9
+  partial_batches: true

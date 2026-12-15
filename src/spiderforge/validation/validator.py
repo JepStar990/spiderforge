@@ -4,7 +4,9 @@ Verdict inputs: missing required fields (fill-rate gate), known duplicates
 (content hash + business key), numeric anomalies, and schema drift (a config
 fingerprint change without a version bump). Only batches that pass reach
 storage; everything else is quarantined with a full report — never silently
-dropped, never retried.
+dropped, never retried. The exception is ``partial_batches`` sites: there
+the verdict stays batch-level for alerting, but the stage stores complete
+records and quarantines only the incomplete ones.
 """
 
 from __future__ import annotations
@@ -38,6 +40,27 @@ def config_fingerprint(config: SiteConfig) -> str:
             parts.append(f"{field.name}:{strategy.kind.value}:{strategy.selector}")
     parts.append(f"items:{config.items.kind.value}:{config.items.selector or ''}")
     return hashlib.sha256("|".join(sorted(parts)).encode()).hexdigest()
+
+
+def partition_records(
+    records: list[ScrapedRecord], config: SiteConfig
+) -> tuple[list[ScrapedRecord], list[ScrapedRecord]]:
+    """Split a batch by per-record completeness.
+
+    A record fails individually when any required field is missing — the
+    same predicate the fill-rate gate counts. Used by partial_batches
+    sites so a failed batch quarantines only its incomplete records
+    instead of everything.
+    """
+    required = [f.name for f in config.fields if f.required]
+    valid: list[ScrapedRecord] = []
+    invalid: list[ScrapedRecord] = []
+    for record in records:
+        if any(record.payload.get(field) is None for field in required):
+            invalid.append(record)
+        else:
+            valid.append(record)
+    return valid, invalid
 
 
 class ContractValidator:
@@ -86,6 +109,14 @@ class ContractValidator:
         quarantine = missing_ratio > config.validation.max_missing_required_ratio
         action = ValidationAction.QUARANTINE if quarantine else ValidationAction.STORE
 
+        # partial_batches sites: compute the per-record split alongside the
+        # batch verdict — the stage stores the complete records and
+        # quarantines only the incomplete ones.
+        store_count = quarantine_count = 0
+        if config.validation.partial_batches:
+            valid, invalid = partition_records(records, config)
+            store_count, quarantine_count = len(valid), len(invalid)
+
         report = ValidationReport(
             ok=action == ValidationAction.STORE,
             action=action,
@@ -95,6 +126,8 @@ class ContractValidator:
             anomalies=anomalies,
             schema_fingerprint=config_fingerprint(config),
             drift_detected=drift_detected,
+            store_count=store_count,
+            quarantine_count=quarantine_count,
         )
 
         await self._publish_fill_rates(config, records)
@@ -146,11 +179,22 @@ class ContractValidator:
 
     def _log_verdict(self, config: SiteConfig, report: ValidationReport) -> None:
         if report.action == ValidationAction.QUARANTINE:
-            log.error(
-                "batch_quarantined",
-                site=config.slug,
-                issues=[i.model_dump() for i in report.issues],
-            )
+            if report.store_count:
+                # partial_batches: some records survive — a data-quality
+                # tail, not an all-out failure, so warn rather than error.
+                log.warning(
+                    "partial_batch",
+                    site=config.slug,
+                    stored=report.store_count,
+                    quarantined=report.quarantine_count,
+                    issues=[i.model_dump() for i in report.issues],
+                )
+            else:
+                log.error(
+                    "batch_quarantined",
+                    site=config.slug,
+                    issues=[i.model_dump() for i in report.issues],
+                )
         elif report.anomalies:
             log.warning(
                 "batch_anomalies",

@@ -101,6 +101,43 @@ class TestValidator:
         assert report.action == ValidationAction.QUARANTINE
         assert report.missing_fields == {"price": 1}
 
+    async def test_batch_atomic_sites_report_no_split(self) -> None:
+        """Without partial_batches the report carries no per-record split —
+        the stage keeps the all-or-nothing flow."""
+        storage = FakeStorage()
+        validator = ContractValidator(storage)  # type: ignore[arg-type]
+        records = [record("shop", name="Widget"), record("shop", name="W", price=1)]
+        report = await validator.validate(records, cfg(), "https://x")
+        assert report.action == ValidationAction.QUARANTINE
+        assert report.store_count == 0
+        assert report.quarantine_count == 0
+
+    async def test_partial_batches_report_the_split(self) -> None:
+        """partial_batches sites get per-record counts next to the batch
+        verdict — 6 incomplete records out of 771 no longer condemn all."""
+        storage = FakeStorage()
+        validator = ContractValidator(storage)  # type: ignore[arg-type]
+        config = cfg(validation={"partial_batches": True})
+        records = [record("shop", name="Widget", price=1299) for _ in range(765)]
+        records += [record("shop", name="Widget") for _ in range(6)]  # no price
+        report = await validator.validate(records, config, "https://x")
+        assert report.action == ValidationAction.QUARANTINE
+        assert report.store_count == 765
+        assert report.quarantine_count == 6
+
+    async def test_partition_records_splits_by_required_fields(self) -> None:
+        from spiderforge.validation.validator import partition_records
+
+        config = cfg()
+        records = [
+            record("shop", name="Widget", price=1299),
+            record("shop", name="Widget"),  # price missing
+            record("shop", name="Gadget", price=500),  # complete
+        ]
+        valid, invalid = partition_records(records, config)
+        assert [r.payload["name"] for r in valid] == ["Widget", "Gadget"]
+        assert [r.payload["name"] for r in invalid] == ["Widget"]
+
     async def test_known_hash_flags_duplicate(self) -> None:
         records = [record("shop", name="Widget", price=1299)]
         storage = FakeStorage(known_hashes={records[0].record_hash})

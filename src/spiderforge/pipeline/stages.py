@@ -3,8 +3,9 @@
 This is the Phase 3 replacement for the worker's placeholder stage: on
 changed content, run the extraction engine, build identity-carrying records,
 gate them through the validator, then store valid records or quarantine the
-batch. The crawl state is advanced exactly once, in the same transaction as
-the records when storing.
+batch (or, for partial_batches sites, store the complete records and
+quarantine only the incomplete ones). The crawl state is advanced exactly
+once, in the same transaction as the records when storing.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from spiderforge.pipeline.scheduler import make_seed_due_at
 from spiderforge.ports import StorageRepository
 from spiderforge.validation.duplicates import build_records
 from spiderforge.validation.quarantine import QuarantineGate
-from spiderforge.validation.validator import ContractValidator
+from spiderforge.validation.validator import ContractValidator, partition_records
 
 log = slog.get_logger("pipeline")
 
@@ -101,20 +102,34 @@ class ExtractValidateStoreStage:
 
         report = await self._validator.validate(records, store_config, result.url)
 
-        if report.action == ValidationAction.STORE:
+        if store_config.validation.partial_batches:
+            # Per-record gating: incomplete records are quarantined
+            # individually, complete ones are stored even when the batch
+            # verdict fails (e.g. wiki-ontd days with a few year-less
+            # entries). Batch-atomic sites keep the all-or-nothing flow.
+            valid, invalid = partition_records(records, store_config)
+        elif report.action == ValidationAction.STORE:
+            valid, invalid = records, []
+        else:
+            valid, invalid = [], records
+
+        if valid:
             # Exact dedupe is enforced by the unique record_hash index;
             # already-known hashes are counted, not re-inserted.
-            await self._storage.save_records(records, state)
-            metrics.RECORDS_STORED.labels(store_config.slug).inc(len(records))
+            await self._storage.save_records(valid, state)
+            metrics.RECORDS_STORED.labels(store_config.slug).inc(len(valid))
             log.info(
                 "records_stored",
                 site=store_config.slug,
-                count=len(records),
+                count=len(valid),
                 duplicates=report.is_duplicate,
                 url=result.url,
             )
-        else:
-            await self._gate.handle(records, report, store_config.slug)
+        if invalid:
+            await self._gate.handle(invalid, report, store_config.slug)
+        if not valid:
+            # save_records advances the crawl state; a store-less outcome
+            # must do it here so the URL is not refetched immediately.
             await self._storage.upsert_state(state)
 
         return state
