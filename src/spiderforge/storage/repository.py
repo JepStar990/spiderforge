@@ -10,6 +10,8 @@ Atomicity rules:
 - ``save_records`` writes records + updated crawl state in ONE transaction.
 - Dedupe is enforced by the unique record_hash index (on_conflict_do_nothing).
 - Quarantine writes are their own transaction; bad data is auditable, never lost.
+- Quarantine rows are unique per (site_slug, url) — re-quarantines upsert the
+  existing row (on_conflict_do_update) instead of accumulating duplicates.
 """
 
 from __future__ import annotations
@@ -215,15 +217,30 @@ class SqlRepository:
         self, records: list[ScrapedRecord], report: ValidationReport
     ) -> None:
         async with self._sessions() as session:
-            for record in records:
-                session.add(
-                    QuarantineRow(
-                        site_slug=record.site_slug,
-                        url=record.url,
-                        payload=record.payload,
-                        issues=report.model_dump(mode="json"),
-                    )
-                )
+            issues = report.model_dump(mode="json")
+            stmt = self._insert(QuarantineRow).values(
+                [
+                    {
+                        "site_slug": record.site_slug,
+                        "url": record.url,
+                        "payload": record.payload,
+                        "issues": issues,
+                    }
+                    for record in records
+                ]
+            )
+            # Re-quarantines refresh the existing row: refresh cycles
+            # re-validate the same URLs daily, and without the upsert each
+            # cycle would append another duplicate per bad record.
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["site_slug", "url"],
+                set_={
+                    "payload": stmt.excluded.payload,
+                    "issues": stmt.excluded.issues,
+                    "created_at": func.now(),
+                },
+            )
+            await session.execute(stmt)
             await session.commit()
 
     # ------------------------------------------------------------ raw pages
