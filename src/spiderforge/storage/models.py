@@ -64,9 +64,17 @@ class RecordRow(Base):
 
 
 class QuarantineRow(Base):
-    """Records that failed validation — stored for audit, never shipped."""
+    """Records that failed validation — stored for audit, never shipped.
+
+    One row per (site_slug, url): a re-quarantine on a later refresh
+    updates the row in place rather than accumulating duplicates, so
+    periodic re-crawls of perpetually-invalid URLs cannot bloat the table.
+    """
 
     __tablename__ = "quarantine"
+    __table_args__ = (
+        UniqueConstraint("site_slug", "url", name="uq_quarantine_url"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     site_slug: Mapped[str] = mapped_column(String(64), index=True)

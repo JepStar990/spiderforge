@@ -174,6 +174,30 @@ class TestSQLiteEndToEnd:
         assert len(rows) >= 1
         assert len(health) >= 1  # selector health recorded on the failures
 
+    async def test_quarantine_upserts_per_site_url(
+        self,
+        sqlite_repo: SQLiteRepository,
+        fixture_server: FixtureServer,
+        http_client,
+        tmp_path,
+    ) -> None:
+        (tmp_path / "sqlite-blog.yaml").write_text(
+            SITE_YAML.replace("{base}", fixture_server.base_url)
+        )
+        registry = SiteRegistry(tmp_path)
+        worker, _ = make_worker(sqlite_repo, registry, http_client)
+
+        # Refresh cycles re-validate the same perpetually-invalid URL;
+        # each cycle's quarantine must refresh the row, not append.
+        url = f"{fixture_server.base_url}/page/broken"
+        await worker.process(CrawlJob(site_slug="sqlite-blog", url=url))
+        await worker.process(CrawlJob(site_slug="sqlite-blog", url=url))
+
+        async with sqlite_repo._sessions() as session:
+            rows = (await session.execute(select(QuarantineRow))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].url == url
+
     async def test_reset_crawl_semantics(self, sqlite_repo: SQLiteRepository) -> None:
         await sqlite_repo.upsert_state(CrawlState(url="http://x/a", site_slug="s1"))
         await sqlite_repo.upsert_state(CrawlState(url="http://x/b", site_slug="s1"))
