@@ -1,6 +1,6 @@
 slug: pnp
 name: pnp.co.za
-version: 1
+version: 2
 schema_version: 1
 base_url: https://pnp.co.za
 urls:
@@ -48,6 +48,12 @@ sitemap_urls:
 - https://pnp.co.za/sitemap.xml
 crawl_interval_seconds: 86400
 requires_js: true
+# The Angular SPA hydrates slowly: without this wait the fetcher captures
+# the noscript shell ("Please enable JavaScript...") and every product
+# quarantines with a missing name.
+page_actions:
+- kind: wait_for
+  selector: h1
 respect_robots: true
 request_timeout_s: 30.0
 user_agent: SpiderforgeBot/0.1 (+https://github.com/JepStar990; polite scraper)
@@ -60,6 +66,8 @@ fields:
   strategies:
   - kind: css
     selector: h1
+    transforms:
+    - name: strip
   - kind: css
     selector: meta[property="og:title"]
     attribute: content
