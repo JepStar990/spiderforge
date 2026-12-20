@@ -1,6 +1,6 @@
 slug: sportsmanswarehouse
 name: sportsmanswarehouse.co.za
-version: 1
+version: 2
 schema_version: 1
 base_url: https://sportsmanswarehouse.co.za
 urls:
@@ -45,7 +45,7 @@ urls:
 - https://www.sportsmanswarehouse.co.za/product/nelco-discus-rubber-750g-athletics-equipment/
 - https://www.sportsmanswarehouse.co.za/product/usn-cramp-block-tablets-supplement/
 sitemap_urls:
-- https://sportsmanswarehouse.co.za/sitemap.xml
+- https://www.sportsmanswarehouse.co.za/sitemap.xml
 crawl_interval_seconds: 86400
 respect_robots: false
 request_timeout_s: 30.0
@@ -57,8 +57,10 @@ fields:
   type: str
   required: true
   strategies:
+  - kind: jsonld
+    selector: graph[?type=='Product'].name | [0]
   - kind: css
-    selector: h1
+    selector: .product-summary-title
 rate_limit:
   bucket:
     rate: 1.0
