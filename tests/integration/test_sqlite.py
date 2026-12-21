@@ -7,13 +7,21 @@ underneath.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest_asyncio
 from sqlalchemy import func, select
 
 from spiderforge.config.registry import SiteRegistry
-from spiderforge.contracts.models import CrawlJob, CrawlState, CrawlStateEnum
+from spiderforge.contracts.models import (
+    CrawlJob,
+    CrawlState,
+    CrawlStateEnum,
+    ScrapedRecord,
+    ValidationAction,
+    ValidationReport,
+)
 from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
 from spiderforge.http import StaticFetcher
 from spiderforge.http.ratelimit import build_limiter
@@ -197,6 +205,41 @@ class TestSQLiteEndToEnd:
             rows = (await session.execute(select(QuarantineRow))).scalars().all()
         assert len(rows) == 1
         assert rows[0].url == url
+
+    async def test_quarantine_intra_batch_duplicates_collapse(
+        self, sqlite_repo: SQLiteRepository
+    ) -> None:
+        # Feed-style sources yield several records that share one URL (a
+        # wiki onthisday day-feed: one endpoint, many page_title records).
+        # The batch must collapse to one row per (site_slug, url) — Postgres
+        # rejects the upsert outright when one batch carries the same key
+        # twice ("ON CONFLICT DO UPDATE command cannot affect row a second
+        # time"), SQLite silently applies them in sequence.
+        url = "https://example.test/feed/onthisday/01/01"
+        fetched_at = datetime.now(UTC)
+        first = ScrapedRecord(
+            site_slug="sqlite-blog",
+            url=url,
+            fetched_at=fetched_at,
+            payload={"page_title": "Alpha"},
+            field_sources={},
+            record_hash="h1",
+        )
+        second = ScrapedRecord(
+            site_slug="sqlite-blog",
+            url=url,
+            fetched_at=fetched_at,
+            payload={"page_title": "Beta"},
+            field_sources={},
+            record_hash="h2",
+        )
+        report = ValidationReport(ok=False, action=ValidationAction.QUARANTINE)
+        await sqlite_repo.quarantine([first, second], report)
+
+        async with sqlite_repo._sessions() as session:
+            rows = (await session.execute(select(QuarantineRow))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].payload == {"page_title": "Alpha"}  # first wins
 
     async def test_reset_crawl_semantics(self, sqlite_repo: SQLiteRepository) -> None:
         await sqlite_repo.upsert_state(CrawlState(url="http://x/a", site_slug="s1"))

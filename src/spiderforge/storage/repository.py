@@ -11,7 +11,8 @@ Atomicity rules:
 - Dedupe is enforced by the unique record_hash index (on_conflict_do_nothing).
 - Quarantine writes are their own transaction; bad data is auditable, never lost.
 - Quarantine rows are unique per (site_slug, url) — re-quarantines upsert the
-  existing row (on_conflict_do_update) instead of accumulating duplicates.
+  existing row (on_conflict_do_update) instead of accumulating duplicates;
+  batches carrying the same URL twice collapse to a single row.
 """
 
 from __future__ import annotations
@@ -218,17 +219,28 @@ class SqlRepository:
     ) -> None:
         async with self._sessions() as session:
             issues = report.model_dump(mode="json")
-            stmt = self._insert(QuarantineRow).values(
-                [
+            # Feeds can yield several records that share one URL (a wiki
+            # onthisday day-feed returns many page_title records from the
+            # same endpoint). The unique (site_slug, url) constraint makes
+            # intra-batch duplicates fatal on Postgres ("ON CONFLICT DO
+            # UPDATE command cannot affect row a second time"), so collapse
+            # to one row per URL — first occurrence wins.
+            seen: set[tuple[str, str]] = set()
+            values: list[dict[str, Any]] = []
+            for record in records:
+                key = (record.site_slug, record.url)
+                if key in seen:
+                    continue
+                seen.add(key)
+                values.append(
                     {
                         "site_slug": record.site_slug,
                         "url": record.url,
                         "payload": record.payload,
                         "issues": issues,
                     }
-                    for record in records
-                ]
-            )
+                )
+            stmt = self._insert(QuarantineRow).values(values)
             # Re-quarantines refresh the existing row: refresh cycles
             # re-validate the same URLs daily, and without the upsert each
             # cycle would append another duplicate per bad record.
