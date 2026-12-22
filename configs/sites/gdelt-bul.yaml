@@ -17,7 +17,7 @@ gdelt:
   max_records: 200
 crawl_interval_seconds: 86400
 respect_robots: true
-retain_raw_html: false
+retain_raw_html: true
 fields:
 - name: title
   type: str

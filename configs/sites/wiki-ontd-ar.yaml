@@ -381,7 +381,7 @@ urls:
 - https://ar.wikipedia.org/api/rest_v1/feed/onthisday/all/12/31
 crawl_interval_seconds: 86400
 respect_robots: false
-retain_raw_html: false
+retain_raw_html: true
 request_timeout_s: 15.0
 user_agent: 'SpiderforgeBot/0.1 (+https://github.com/JepStar990/spiderforge; wikipedia
   on-this-day corpus; contact: open an issue) python-httpx/0.28.1'

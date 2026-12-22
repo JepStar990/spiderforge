@@ -9,7 +9,7 @@ feed_urls:
 feed_extract: true
 language: en
 crawl_interval_seconds: 86400
-retain_raw_html: false
+retain_raw_html: true
 fields:
   - name: title
     type: str
