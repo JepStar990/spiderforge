@@ -1,0 +1,66 @@
+# Spiderforge Two-Node Distributed Deployment (Acer control + Dell worker)
+
+## Context
+
+Scale spiderforge from one 4 GB machine (Acer, 192.168.8.125 — control: Postgres, Redis, worker, arachne) to two nodes by adding a Dell Latitude (192.168.8.117, 4 GB, no Playwright initially) as an arq consumer on the same LAN. Correct, observable, recoverable distributed architecture first; throughput second. No Kubernetes.
+
+Adopted from the user's roadmap, grounded in the actual code, and incorporating the user's review corrections: **no LAN trust auth, fail-closed rate limiting, proven job recovery, lifecycle-tested dedupe, explicit expiry policy, and measured RAM gates.**
+
+## What the code already provides (verified)
+
+- **Shared per-domain token buckets EXIST**: `RedisBucket` + atomic Lua take (`ratelimit.py:96-140`), wired when `queue_backend == "arq"` (`main.py:186-195`), pinned by `tests/integration/test_distributed.py`. No rebuild needed.
+- **The arq backend is complete**: `ArqQueue` + `build_arq_worker` (`queue/arq_backend.py`), queue `arq:crawl`, function `crawl`, `max_tries=1`, JSON-shaped payload (note: arq 0.28's wire serializer is pickle — both machines must run the same pinned commit + uv.lock; stated explicitly in ops docs).
+- **`spiderforge run-scheduler`** exists (`main.py:313-342`); **storage idempotency** makes double-processing safe (unique `record_hash`, `(url, content_hash)`, upsert crawl_state/quarantine).
+
+## Code gaps (fixed before the Dell joins)
+
+1. `run-worker` always embeds a scheduler (`main.py:298-300`) → N+1 schedulers in the documented recipe.
+2. No queue-level dedupe in arq mode (random job ids in `ArqQueue.put`).
+3. No browser gating: chromium pool starts unconditionally (`main.py:282`); `browser_budget_total=0` deadlocks; requires_js on a browserless worker = infinite 10 s nack crash loop.
+4. `selector_health` read-then-insert race (issue #66) → cross-machine crash loop.
+5. No worker identity in logs; metrics bind `0.0.0.0` unconditionally.
+6. arq's default 24 h job expiry is a silent data-loss path.
+
+## Design decisions (with the review corrections baked in)
+
+- **Two arq queues**: `arq:crawl` (static/feed) and `arq:crawl:browser` (requires_js), selected at enqueue by site config via arq `_queue_name`. Acer registers both; Dell registers only the static queue. Browser jobs structurally never reach the browserless machine.
+- **Deterministic job ids = atomic dedupe (no EXISTS-check)**: `_job_id = sha256(canonical_json({site, url, kind}))[:32]` (128-bit; the canonical payload is a sorted JSON object, not string concatenation — the identity contract is explicit). Enqueue is a small Lua script that MIRRORS arq 0.28's job creation (SET `arq:job:<id>` + ZADD queue, same key format the pinned Worker reads) with the condition: proceed only if the job key is ABSENT or its recorded status is terminal (complete/failed). Simultaneous enqueue attempts from N schedulers/workers are therefore serialized by Redis scripting — the dedupe guarantee comes from one atomic operation, not a check-then-act pair. `nack` (retry path) uses the same script with a terminal-status precondition and REFUSES to touch a job key whose status is in-progress — a retry can never clobber another worker's active key (ownership-aware, review requirement). Legitimate refresh-after-completion works because arq marks the key terminal on completion. The pinned integration tests consume jobs from this hand-rolled enqueue via the real arq Worker, so any drift from arq's storage format fails the suite immediately. **Lifecycle tests prove all five cases plus simultaneous-enqueue races** (see Verification).
+- **Fail-closed rate limiting (review C)**: in distributed mode, `RedisBucket` on Redis failure raises a new `RateLimitCoordinationError` — the job is DEFERRED (nack with backoff), never fetched under a weakened budget. Local fallback exists ONLY for standalone (memory) mode, which keeps the existing pinned test. Structured error log per event.
+- **Postgres (review A)**: `listen_addresses = '192.168.8.125'` (never 0.0.0.0), `pg_hba` gains exactly two lines: the Dell's IP and loopback — **scram-sha-256**, no trust on the LAN (hostssl only if TLS is actually configured and verified on both machines — a private LAN does not encrypt traffic; otherwise `host` + scram, with the TLS gap documented). A dedicated role `spiderforge_dell` whose grants are derived from an AUDIT of the worker's actual queries in Phase 1: exact SELECT/INSERT/UPDATE/DELETE per table, USAGE on the needed sequences, no EXECUTE on functions unless one is actually referenced, no other schemas/databases. The resulting GRANT list ships as a Phase 1 artifact (applied in Phase 2). Local 127.0.0.1 trust on the Acer is preserved unchanged, and the existing local services' connectivity is verified after the listen_addresses change.
+- **Redis (review B)**: bind `127.0.0.1 192.168.8.125`; ACL user `spiderforge` with key patterns `~arq:* ~rl:*` and a **least-privilege command set derived in Phase 1 from an audit of arq 0.28's actual command usage** (queue ops, scripts, transactions, sorted sets, hashes, lists, expiry, health checks, plus RedisBucket's EVAL and the queue-age gauge's reads) — NOT `+@all`; no admin commands. The ACL is validated by running the full integration suite against it in Phase 2 (arq uses more commands than its basic queue ops suggest — the test is the proof). The password lives in a 0600 EnvironmentFile read by the systemd units — never in the repo, unit files, or shell history. `SPIDERFORGE_REDIS_URL = redis://spiderforge:<pass>@192.168.8.125:6379/0` for workers.
+- **Job expiry policy (review E)**: explicit `_expires = 7 days` on enqueue, plus (a) a `spiderforge_queue_oldest_job_age_seconds` gauge from the scheduler tick, (b) a documented policy: expired jobs are ALWAYS recreatable — the scheduler re-seeds due rows every tick from crawl_state and discover seeds whenever `get_state is None`, so expiry can never permanently strand a URL. Alert threshold documented for the operator.
+- **Worker identity + verifiable deployment version**: `SPIDERFORGE_WORKER_NAME` (default gethostname) bound into structlog context + startup banner. Each node exposes its deployed git SHA in the startup banner AND as a metric (`spiderforge_build_info{sha=...}`); the deploy procedure is `git rev-parse HEAD` + `uv sync --frozen` on both machines and REFUSES to start a worker whose version/lockfile don't match the expected sha (env `SPIDERFORGE_EXPECTED_SHA`, optional check at startup). **Metrics**: `SPIDERFORGE_METRICS_HOST` (default 0.0.0.0 for back-compat); the Dell unit sets its LAN IP so only the Acer's scraper can pull.
+- **Scheduler suppression**: `SPIDERFORGE_SCHEDULER_ENABLED` (default true). **Browser gating**: `SPIDERFORGE_BROWSER_ENABLED` (default true); false → no pool start + static-queue-only registration.
+- **Sitemap persistence and shared AIMD: deferred, deliberately** — with one scheduler, the cold-cache problem is Acer-restart-only; AIMD per-process is the documented design and the global bucket is the site-protecting budget. Revisit with measurements.
+- **Configs on the Dell**: deployed via a versioned deploy step (rsync code+configs at a pinned sha + `uv sync` + controlled unit restart), NOT blind hourly rsync. onedayonly.yaml divergence on the Dell is harmless (workers consume jobs; they never expand onedayonly URLs — documented).
+- **Acer RAM gates (review 3)**: measure after every phase; browser work stays on the Acer only while memory allows; the documented end state for growth is a dedicated browser machine, not more load on the control node.
+
+## Phases (with acceptance gates)
+
+**Phase 1 — code hardening (one spiderforge PR, issue-first; NO Acer provisioning or reconfiguration).** Scheduler flag, browser flag + two-queue routing, atomic-Lua deterministic-id dedupe (128-bit ids, canonical payload, in-progress ownership guard), fail-closed RedisBucket (distributed mode), worker name + build-info sha metric + expected-version startup check, metrics host, selector_health upsert (#66), explicit `_expires` + queue-age gauge. **Phase 1 artifacts for Phase 2:** (a) the audited Postgres grant list (exact per-table DML + sequence USAGE + any function EXECUTE derived from the worker's actual queries), (b) the audited Redis ACL command set (from arq 0.28's real usage + RedisBucket + monitoring). Tests: full lifecycle matrix for dedupe (queued/processing/completed/refresh/failed-retry/generation-collision) PLUS simultaneous-enqueue races, arq key-expiry/result-retention behavior, crash-recovery empirical test (below), two-consumer disjoint claims, fail-closed limiter, upsert. Gate: all new tests pass; ruff/mypy/suite green.
+
+**Phase 2 — Acer infrastructure.** Postgres listen + scram + `spiderforge_dell` role; Redis ACL + LAN bind; Acer worker unit → arq mode with 0600 EnvironmentFile secrets; restart services. Gate: existing crawl healthy (requests flowing), arachne unaffected (check-auth + committed rate), `test_distributed.py` green against the new Redis ACL user.
+
+**Phase 3 — Dell bring-up.** Hostname, DHCP reservation (user), SSH keys (restricted), uv/Python 3.12, repo at pinned sha, worker unit (`SCHEDULER_ENABLED=false`, `BROWSER_ENABLED=false`, `WORKER_CONCURRENCY=1-2`, `WORKER_NAME=spiderforge-worker-01`, LAN DSNs, metrics host = LAN IP, no local Requires/After). Gate: both hosts consume from `arq:crawl` (distinct worker names in logs), no duplicate job ids, no double-fetches (constraint counters), shared bucket honored, Dell RAM/swap healthy.
+
+**Phase 4 — scheduler separation.** `spiderforge-scheduler.service` on the Acer; both workers get `SCHEDULER_ENABLED=false`. Gate: exactly one scheduler (log evidence), no duplicate seeds, queue age gauge stable.
+
+**Phase 5 — failure tests FIRST, then ramp.** Crash-recovery proof (see Verification) and Redis/Postgres failure tests run BEFORE any concurrency increase; then ramp Dell 1→2→3 with RAM/swap/Redis-latency gates at each step; add Dell metrics target to the Acer's Prometheus; document per-process AIMD. Gate: all failure tests pass; queue-age and failure metrics clean under ramp.
+
+## Files to modify (representative)
+
+- `config/settings.py` (new fields), `main.py` (flags, queue registration, browser=None path), `queue/arq_backend.py` (deterministic id + exists-guard + nack key cleanup + `_expires` + queue routing), `pipeline/scheduler.py` (enqueue route + queue-age gauge), `http/ratelimit.py` (fail-closed distributed bucket + `RateLimitCoordinationError`), `storage/repository.py` (selector_health upsert), `monitoring/logging.py` (worker name), `monitoring/server.py` (metrics host), `docs/scaling.md` (correct the N-scheduler recipe; document queues, fail-closed, expiry policy, AIMD, ops/deploy procedure), `tests/integration/test_distributed.py` + new lifecycle/crash tests.
+- Acer: `~/.config/systemd/user/` postgres/redis/worker/scheduler units + 0600 EnvironmentFile; `pg_hba.conf`, `postgresql.conf` listen_addresses, Redis ACL config.
+- Dell: worker unit, deploy script, 0600 EnvironmentFile.
+
+## Verification (end-to-end, before concurrency ramp)
+
+- **Dedupe lifecycle matrix** (against the pinned arq 0.28): duplicate enqueue while queued → one job; while processing → suppressed; after completion → legitimate re-schedule succeeds; failed job nack → exactly one retry copy (and a nack can never clobber another worker's in-progress key); discover vs refresh ids never collide; **simultaneous enqueue attempts from multiple tasks → exactly one execution** (the Lua path serializes the race).
+- **Crash recovery (review F, empirically proven — and no premature custom reaper)**: Phase 1 first INSPECTS arq 0.28's health-check/worker-heartbeat/job-ownership semantics (worker code, `arq:in-progress` handling, health-check expiry) and EMPIRICALLY TESTS whether an abandoned job is requeued: block a crawl function, kill the Worker task mid-job, start a replacement Worker, observe. Only if arq demonstrably does NOT requeue is a custom reaper considered — and then it must be ownership-aware (only entries whose health-check score is provably stale) with a pinned test proving a healthy long-running job can never be duplicated by it. crawl_state is only ever written in the same transaction as records — verified (repository.py:194-215) — so no "completed before committed" window exists.
+- **Fail-closed**: kill Redis during a crawl → jobs defer with structured errors and NO fetching under weakened budgets; restore → resume. (Standalone local fallback remains, tested as before.)
+- **Expiry policy**: queue-age gauge visible; a manually expired job (short `_expires` in test) is re-seeded by the next scheduler tick from crawl_state.
+- **Phase gates as listed above**, with RAM/swap measured on the Acer after each phase (review 3). Throughout: the global Redis bucket (aggregate request-rate protection for the sites) and per-process AIMD (each worker's own concurrency aggressiveness) remain conceptually SEPARATE controls — documented as such; one never replaces the other.
+
+## Rollback
+
+Every change is reversible: new settings default to current behavior; Postgres/Redis changes are one-line edits; the Dell unit is additive; each phase is independently verifiable before the next.
