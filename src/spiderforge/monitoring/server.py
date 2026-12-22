@@ -14,13 +14,20 @@ async def _healthz_handler(_: web.Request) -> web.Response:
     return web.Response(text="ok")
 
 
-async def start_metrics_server(port: int = 8001) -> web.AppRunner:
-    """Start the metrics server; returns the runner (shutdown = runner.cleanup())."""
+async def start_metrics_server(
+    port: int = 8001, host: str = "0.0.0.0"
+) -> web.AppRunner:
+    """Start the metrics server; returns the runner (shutdown = runner.cleanup()).
+
+    The host is configurable (SPIDERFORGE_METRICS_HOST) — worker machines
+    bind their LAN address so only the control node's scraper can pull
+    (issue #79).
+    """
     app = web.Application()
     app.router.add_get("/metrics", _metrics_handler)
     app.router.add_get("/healthz", _healthz_handler)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", port)
+    site = web.TCPSite(runner, host, port)
     await site.start()
     return runner

@@ -4,6 +4,7 @@ census verdicts, and the widened language pattern. Zero network."""
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -75,7 +76,7 @@ class TestBuildDateUrls:
         dates = [url.rsplit("/", 2)[-2:] for url in urls]
         assert all(len(mm) == 2 and len(dd) == 2 for mm, dd in dates)
         assert any(mm == "02" and dd == "29" for mm, dd in dates)
-        for (mm1, dd1), (mm2, dd2) in zip(dates, dates[1:]):
+        for (mm1, dd1), (mm2, dd2) in itertools.pairwise(dates):
             assert (mm1, dd1) < (mm2, dd2)
 
 

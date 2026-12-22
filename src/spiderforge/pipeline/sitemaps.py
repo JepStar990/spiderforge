@@ -18,6 +18,7 @@ cheap.
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import re
 import time
@@ -64,10 +65,8 @@ def sitemap_text(content: bytes) -> str:
     """Sitemap body as text; .xml.gz files are gzip payloads, not
     content-encoded responses, so httpx leaves them compressed."""
     if content[:2] == b"\x1f\x8b":
-        try:
+        with contextlib.suppress(OSError):
             content = gzip.decompress(content)
-        except OSError:
-            pass
     return content.decode("utf-8", "replace")
 
 
@@ -96,7 +95,10 @@ class SitemapIngestion:
             if await self._storage.get_state(url) is not None:
                 continue
             await self._queue.put(
-                CrawlJob(site_slug=config.slug, url=url, kind="discover")
+                CrawlJob(
+                    site_slug=config.slug, url=url, kind="discover",
+                ),
+                browser=config.requires_js,
             )
             enqueued += 1
         if enqueued:

@@ -79,7 +79,7 @@ class TestBuildConfig:
         assert write_configs(rendered, tmp_path, dry_run=False) == 0
         registry = SiteRegistry(tmp_path)
         assert len(registry.all()) == 32
-        for slug, site in registry.all().items():
+        for _slug, site in registry.all().items():
             assert lint_site_config(site) == []
 
 

@@ -17,7 +17,8 @@ class MemoryQueue:
         self._inflight: set[tuple[str, str]] = set()
         self._background: set[asyncio.Task[None]] = set()
 
-    async def put(self, job: CrawlJob) -> None:
+    async def put(self, job: CrawlJob, *, browser: bool = False) -> None:
+        del browser  # single-process mode has no queue routing
         key = (job.site_slug, job.url)
         if key in self._inflight:
             return
@@ -46,3 +47,7 @@ class MemoryQueue:
 
     async def size(self) -> int:
         return self._queue.qsize()
+
+    async def oldest_job_age(self) -> float | None:
+        # The in-process queue does not stamp enqueue times.
+        return None

@@ -59,7 +59,10 @@ class LinkDiscovery:
             if await self._storage.get_state(absolute) is not None:
                 continue
             await self._queue.put(
-                CrawlJob(site_slug=config.slug, url=absolute, kind="discover")
+                CrawlJob(
+                    site_slug=config.slug, url=absolute, kind="discover",
+                ),
+                browser=config.requires_js,
             )
             enqueued += 1
         if enqueued:

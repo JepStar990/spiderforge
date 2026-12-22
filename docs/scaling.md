@@ -63,19 +63,36 @@ say exactly which lever binds.
 export SPIDERFORGE_QUEUE_BACKEND=arq
 export SPIDERFORGE_REDIS_URL=redis://redis-host:6379/0
 
-spiderforge run-scheduler &                    # one scheduler
-spiderforge run-worker &                       # N workers (each: own AIMD+breaker)
-spiderforge run-worker &
+spiderforge run-scheduler &                    # EXACTLY ONE scheduler
+SPIDERFORGE_SCHEDULER_ENABLED=false spiderforge run-worker &   # N consumers
+SPIDERFORGE_SCHEDULER_ENABLED=false spiderforge run-worker &
 ```
 
-- The queue is a Redis zset; every worker pulls jobs.
+- **`run-worker` embeds a scheduler by default** — worker-only machines MUST
+  set `SPIDERFORGE_SCHEDULER_ENABLED=false`, or every machine re-seeds the
+  world each tick. (This recipe supersedes the older one above it.)
+- Two queues: `arq:crawl` (static/feed) and `arq:crawl:browser` (requires_js,
+  routed at enqueue by site config). Browserless workers set
+  `SPIDERFORGE_BROWSER_ENABLED=false` and register only the static queue —
+  browser jobs structurally never reach them.
+- **Deterministic job ids** (`sha256({site,url,kind})[:32]`) make arq's
+  atomic enqueue a full dedupe: no duplicates from N schedulers, retries, or
+  simultaneous enqueues. Worker concurrency is floored at 2 (pinned arq
+  0.28 edge: max_jobs=1 drops nack'd re-claims).
 - **Rate limits stay global**: one Redis-coordinated token bucket per
   domain (atomic Lua). AIMD and circuit breakers are per-worker — each
   worker adapts its own concurrency, the shared bucket enforces the
-  polite rate.
-- Redis outage: buckets fall back to local + alert; workers keep running.
+  polite rate. They are separate controls; one never replaces the other.
+- **Redis outage is fail-closed in distributed mode**: jobs defer
+  (`spiderforge_rate_limit_coordination_failures_total`) rather than fetch
+  under a weakened budget. Local fallback exists only in standalone
+  memory mode.
 - arq's own retries are disabled (`max_tries=1`): spiderforge's retry
   policy owns retries — no double-retry.
+- A hard-killed worker's job is finalized failed by the retry accounting
+  (never double-executed); the scheduler re-seeds the due URL on the next
+  tick — recovery is scheduler-driven. Full operations reference:
+  `docs/distributed.md`.
 
 ## Measured results (this repo's load harness)
 

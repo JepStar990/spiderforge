@@ -61,5 +61,11 @@ def bind_job(site_slug: str, url: str) -> None:
     )
 
 
+def bind_worker(name: str) -> None:
+    """Bind the machine identity for the process lifetime (issue #79: two
+    nodes' logs must be distinguishable)."""
+    bind_contextvars(worker=name)
+
+
 def clear_job() -> None:
     clear_contextvars()

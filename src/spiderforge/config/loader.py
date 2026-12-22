@@ -52,7 +52,10 @@ def load_site_config(path: Path) -> SiteConfig:
 
     if config.gdelt is not None and config.feed_extract:
         # GDELT sites always metadata-extract; the flag would be a lie.
-        raise ConfigError(f"{path}: gdelt sites always metadata-extract; feed_extract must not be set")
+        raise ConfigError(
+            f"{path}: gdelt sites always metadata-extract; "
+            "feed_extract must not be set"
+        )
 
     if config.page_actions and not config.requires_js:
         # Page actions run in the browser only — silently ignoring them on

@@ -40,6 +40,10 @@ class TestArqQueue:
         try:
             job = CrawlJob(site_slug="dist-site", url="https://x.example.com/a")
             await queue.nack(job, delay_s=0.0)  # immediate requeue
+            # The re-arm defers into a background task (arq's finish path
+            # zrems any same-id enqueue made inside the failing job) — give
+            # it a tick to land.
+            await asyncio.sleep(0.2)
             assert await queue.size() >= 1
         finally:
             await queue.close()
