@@ -57,7 +57,8 @@ class FakeQueue:
     def __init__(self) -> None:
         self.jobs: list[CrawlJob] = []
 
-    async def put(self, job: CrawlJob) -> None:
+    async def put(self, job: CrawlJob, *, browser: bool = False) -> None:
+        del browser
         self.jobs.append(job)
 
     async def size(self) -> int:

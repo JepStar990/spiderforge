@@ -59,7 +59,10 @@ class Scheduler:
                 state = await self._storage.get_state(url)
                 if state is None:
                     await self._queue.put(
-                        CrawlJob(site_slug=site.slug, url=url, kind="discover")
+                        CrawlJob(
+                            site_slug=site.slug, url=url, kind="discover",
+                        ),
+                        browser=site.requires_js,
                     )
                     seeded += 1
             if self._sitemaps is not None:
@@ -98,11 +101,15 @@ class Scheduler:
                             url=state.url,
                             kind="refresh",
                             document_meta=meta,
-                        )
+                        ),
+                        browser=site.requires_js,
                     )
                 else:
                     await self._queue.put(
-                        CrawlJob(site_slug=site.slug, url=state.url, kind="refresh")
+                        CrawlJob(
+                            site_slug=site.slug, url=state.url, kind="refresh",
+                        ),
+                        browser=site.requires_js,
                     )
                 scheduled += 1
         return scheduled
@@ -135,6 +142,9 @@ class Scheduler:
             if deleted:
                 log.info("raw_retention_cleanup", deleted=deleted, days=self._raw_retention_days)
         metrics.QUEUE_SIZE.set(await self._queue.size())
+        oldest_age = await self._queue.oldest_job_age()
+        if oldest_age is not None:
+            metrics.QUEUE_OLDEST_AGE.set(oldest_age)
         if seeded or scheduled:
             log.info("scheduler.tick", seeded=seeded, scheduled=scheduled)
 

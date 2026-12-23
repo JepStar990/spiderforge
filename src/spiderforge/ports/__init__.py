@@ -25,13 +25,20 @@ from spiderforge.contracts.models import (
 
 class QueueBackend(Protocol):
     """Job queue. In-process implementation is the default; arq is the
-    distributed implementation."""
+    distributed implementation.
 
-    async def put(self, job: CrawlJob) -> None: ...
+    ``browser`` on put() routes requires_js jobs to the browser queue in
+    arq mode (two-queue design); the memory backend ignores it.
+    """
+
+    async def put(self, job: CrawlJob, *, browser: bool = False) -> None: ...
     async def get(self) -> CrawlJob | None: ...
     async def ack(self, job: CrawlJob) -> None: ...
     async def nack(self, job: CrawlJob, delay_s: float) -> None: ...
     async def size(self) -> int: ...
+    async def oldest_job_age(self) -> float | None:
+        """Age in seconds of the oldest queued job, or None when empty or
+        unmeasurable (drives the queue-age gauge for the expiry policy)."""
 
 
 class StorageRepository(Protocol):

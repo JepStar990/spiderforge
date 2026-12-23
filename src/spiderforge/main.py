@@ -50,7 +50,7 @@ class Stack:
     client: httpx.AsyncClient
     proxy_clients: dict[str, httpx.AsyncClient]
     worker: CrawlWorker
-    browser_pool: BrowserPool
+    browser_pool: BrowserPool | None
 
 
 def _report_lint_issues(label: str, config: SiteConfig) -> int:
@@ -168,6 +168,7 @@ def build_stack(settings: Settings) -> Stack:
     from spiderforge.pipeline.discovery import LinkDiscovery
     from spiderforge.pipeline.plugin_discovery import PluginDiscovery
     from spiderforge.pipeline.stages import ExtractValidateStoreStage
+    from spiderforge.ports import Fetcher
     from spiderforge.queue.memory import MemoryQueue
     from spiderforge.storage import build_repository
     from spiderforge.storage.db import build_engine, build_session_factory
@@ -188,7 +189,9 @@ def build_stack(settings: Settings) -> Stack:
         from spiderforge.queue.arq_backend import ArqQueue
 
         redis = Redis.from_url(settings.redis_url)
-        queue: MemoryQueue | ArqQueue = ArqQueue(settings.redis_url)
+        queue: MemoryQueue | ArqQueue = ArqQueue(
+            settings.redis_url, expire_days=settings.job_expire_days
+        )
     else:
         queue = MemoryQueue()
 
@@ -213,8 +216,15 @@ def build_stack(settings: Settings) -> Stack:
     shadow = ShadowRunner(extractor, storage)
     stage = ExtractValidateStoreStage(storage, extractor, validator, gate, shadow)
 
-    browser_pool = BrowserPool(budget=settings.browser_budget_total)
-    browser_fetcher = PlaywrightFetcher(browser_pool)
+    # Browser gating (issue #79): a browserless worker gets NO pool and NO
+    # browser fetcher — it also registers only the static arq queue, so
+    # requires_js jobs structurally never reach it.
+    if settings.browser_enabled:
+        browser_pool = BrowserPool(budget=settings.browser_budget_total)
+        browser_fetcher: Fetcher | None = PlaywrightFetcher(browser_pool)
+    else:
+        browser_pool = None
+        browser_fetcher = None
 
     discovery = LinkDiscovery(storage, queue)
     plugin_discovery = PluginDiscovery(plugins, storage, queue)
@@ -245,11 +255,30 @@ def build_stack(settings: Settings) -> Stack:
     )
 
 
+def _deployed_sha() -> str:
+    """The git sha this checkout is running — deployment-consistency proof."""
+    import subprocess
+
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
 def cmd_run_worker(args: argparse.Namespace) -> None:
     del args
     import asyncio
+    import socket
 
-    from spiderforge.monitoring.logging import setup_logging
+    from spiderforge.monitoring import metrics
+    from spiderforge.monitoring.logging import bind_worker, setup_logging
     from spiderforge.monitoring.server import start_metrics_server
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
@@ -259,6 +288,19 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
 
     settings = Settings()
     setup_logging(settings.log_level)
+
+    sha = _deployed_sha()
+    worker_name = settings.worker_name or socket.gethostname()
+    bind_worker(worker_name)
+    metrics.BUILD_INFO.info({"sha": sha, "worker": worker_name})
+
+    if settings.expected_sha and sha != settings.expected_sha:
+        _fail(
+            f"deployment version mismatch: running {sha[:12]}, "
+            f"expected {settings.expected_sha[:12]} — deploy the pinned commit "
+            "before starting this worker (issue #79)"
+        )
+
     if settings.otel_enabled:
         from spiderforge.monitoring.tracing import setup_tracing
 
@@ -278,28 +320,59 @@ def cmd_run_worker(args: argparse.Namespace) -> None:
     )
 
     async def main_async() -> None:
-        metrics_runner = await start_metrics_server(settings.metrics_port)
-        await stack.browser_pool.start()
+        metrics_runner = await start_metrics_server(
+            settings.metrics_port, host=settings.metrics_host
+        )
+        if stack.browser_pool is not None:
+            await stack.browser_pool.start()
         print(
-            f"spiderforge worker: backend={settings.queue_backend}, "
-            f"metrics=:{settings.metrics_port}, concurrency={settings.worker_concurrency}"
+            f"spiderforge worker: name={worker_name}, sha={sha[:12]}, "
+            f"backend={settings.queue_backend}, "
+            f"scheduler={'on' if settings.scheduler_enabled else 'off'}, "
+            f"browser={'on' if settings.browser_enabled else 'off'}, "
+            f"metrics={settings.metrics_host}:{settings.metrics_port}, "
+            f"concurrency={settings.worker_concurrency}"
         )
         try:
             if settings.queue_backend == "arq":
-                # Distributed mode: the arq worker owns job delivery; the
-                # scheduler runs alongside it in this process.
-                from spiderforge.queue.arq_backend import build_arq_worker, make_crawl_function
-
-                arq_worker = build_arq_worker(
-                    settings.redis_url,
-                    make_crawl_function(stack.worker.process),
-                    concurrency=settings.worker_concurrency,
+                # Distributed mode: the arq worker owns job delivery. The
+                # scheduler may run alongside (default) or be suppressed
+                # (worker-only machines — issue #79: exactly one scheduler).
+                from spiderforge.queue.arq_backend import (
+                    BROWSER_QUEUE_NAME,
+                    build_arq_worker,
+                    make_crawl_function,
                 )
-                await asyncio.gather(arq_worker.async_run(), scheduler.run())
+
+                crawl_fn = make_crawl_function(stack.worker.process)
+                workers = [
+                    build_arq_worker(
+                        settings.redis_url,
+                        crawl_fn,
+                        concurrency=settings.worker_concurrency,
+                    )
+                ]
+                if settings.browser_enabled:
+                    workers.append(
+                        build_arq_worker(
+                            settings.redis_url,
+                            crawl_fn,
+                            concurrency=settings.worker_concurrency,
+                            queue_name=BROWSER_QUEUE_NAME,
+                        )
+                    )
+                coros = [w.async_run() for w in workers]
+                if settings.scheduler_enabled:
+                    coros.append(scheduler.run())
+                await asyncio.gather(*coros)
             else:
-                await asyncio.gather(stack.worker.run(), scheduler.run())
+                if settings.scheduler_enabled:
+                    await asyncio.gather(stack.worker.run(), scheduler.run())
+                else:
+                    await stack.worker.run()
         finally:
-            await stack.browser_pool.stop()
+            if stack.browser_pool is not None:
+                await stack.browser_pool.stop()
             await metrics_runner.cleanup()
             for proxy_client in stack.proxy_clients.values():
                 await proxy_client.aclose()
@@ -337,7 +410,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
         gdelt=GdeltDiscovery(stack.storage, stack.queue, client=stack.client),
     )
-    print("spiderforge scheduler: running")
+    print(f"spiderforge scheduler: running, sha={_deployed_sha()[:12]}")
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(scheduler.run())
 

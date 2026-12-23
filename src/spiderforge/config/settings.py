@@ -33,10 +33,32 @@ class Settings(BaseSettings):
     worker_poll_interval_s: float = 1.0
     scheduler_interval_s: float = 30.0
 
+    # Distributed mode (two-node): run-worker normally embeds a scheduler;
+    # worker-only machines set this false so exactly one scheduler exists.
+    scheduler_enabled: bool = True
+
+    # Browser gating: chromium pool starts unconditionally otherwise. A
+    # browserless worker (false) registers only the static arq queue, so
+    # requires_js jobs structurally never reach it.
+    browser_enabled: bool = True
+
+    # Distinct identity in logs and the build-info metric.
+    worker_name: str = ""
+
+    # Refuse to start when the deployed git sha does not match (deploy
+    # consistency across machines; empty = no check).
+    expected_sha: str = ""
+
     metrics_port: int = 8001
+    metrics_host: str = "0.0.0.0"
 
     otel_enabled: bool = False
     otel_exporter_endpoint: str = "http://localhost:4317"
+
+    # arq job expiry: explicit, with a documented recovery policy (expired
+    # jobs are always recreatable from crawl_state on the next scheduler
+    # tick). arq's own default is 24h — too short for long backlogs.
+    job_expire_days: int = 7
 
     # Bounded browser pool; low on memory-constrained hosts.
     browser_budget_total: int = 1

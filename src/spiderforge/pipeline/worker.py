@@ -35,6 +35,7 @@ from spiderforge.contracts.models import (
     SiteConfig,
 )
 from spiderforge.http.api_fetcher import ApiFetcher
+from spiderforge.http.ratelimit import RateLimitCoordinationError
 from spiderforge.http.retry import RetryPolicy
 from spiderforge.http.robots import RobotsCache
 from spiderforge.monitoring import logging as slog
@@ -133,6 +134,12 @@ class CrawlWorker:
                 # Fail fast: the target is protected; try again later.
                 cooldown = await self._breaker_cooldown(job.site_slug)
                 await self._queue.nack(job, delay_s=cooldown)
+            except RateLimitCoordinationError:
+                # Fail-closed distributed limiting (issue #79): shared budget
+                # state is unreachable — defer, never fetch ungoverned.
+                metrics.COORDINATION_FAILURES.inc()
+                log.error("rate_limit_coordination_failed", site=job.site_slug)
+                await self._queue.nack(job, delay_s=5.0)
             except RetryableDefer as exc:
                 # Politeness without occupying the slot: the queue
                 # re-delivers after the backoff.
@@ -202,7 +209,7 @@ class CrawlWorker:
             delay = policy.delay_for(attempt, exc.retry_after)
             metrics.RETRIES_TOTAL.labels(config.slug).inc()
             log.warning("fetch_retryable", attempt=attempt, delay_s=round(delay, 2))
-            raise RetryableDefer(delay)
+            raise RetryableDefer(delay) from exc
         except PermanentFetchError as exc:
             latency_ms = (time.monotonic() - t0) * 1000.0
             # Target responded: this is URL-level failure, not target breakage.

@@ -22,7 +22,17 @@ import statistics
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, Numeric, delete, func, select
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    Numeric,
+    case,
+    delete,
+    func,
+    literal,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -287,7 +297,7 @@ class SqlRepository:
                 .on_conflict_do_nothing(index_elements=["url", "content_hash"])
             )
             await session.commit()
-            return result.rowcount == 1
+            return cast("CursorResult[Any]", result).rowcount == 1
 
     async def get_raw_page(
         self, url: str, content_hash: str
@@ -316,38 +326,49 @@ class SqlRepository:
                 delete(RawPageRow).where(RawPageRow.fetched_at < cutoff)
             )
             await session.commit()
-            return int(result.rowcount or 0)
+            return int(cast("CursorResult[Any]", result).rowcount or 0)
 
     async def record_selector_health(
         self, site_slug: str, field: str, strategy_index: int, ok: bool
     ) -> None:
         async with self._sessions() as session:
-            row = (
-                await session.execute(
-                    select(SelectorHealthRow).where(
-                        SelectorHealthRow.site_slug == site_slug,
-                        SelectorHealthRow.field == field,
-                        SelectorHealthRow.strategy_index == strategy_index,
-                    )
+            # #66: the old read-then-insert raced — two workers first-touching
+            # the same selector could hit UniqueViolationError (uq_selector)
+            # and crash the job. Insert-if-absent, then increment in SQL so
+            # concurrent updates are atomic statement-level operations.
+            insert_stmt = self._insert(SelectorHealthRow).values(
+                site_slug=site_slug,
+                field=field,
+                strategy_index=strategy_index,
+                successes=0,
+                failures=0,
+                consecutive_failures=0,
+                updated_at=datetime.now(UTC),
+            )
+            insert_stmt = insert_stmt.on_conflict_do_nothing(
+                index_elements=["site_slug", "field", "strategy_index"]
+            )
+            await session.execute(insert_stmt)
+            now = datetime.now(UTC)
+            await session.execute(
+                update(SelectorHealthRow)
+                .where(
+                    SelectorHealthRow.site_slug == site_slug,
+                    SelectorHealthRow.field == field,
+                    SelectorHealthRow.strategy_index == strategy_index,
                 )
-            ).scalar_one_or_none()
-            if row is None:
-                row = SelectorHealthRow(
-                    site_slug=site_slug,
-                    field=field,
-                    strategy_index=strategy_index,
-                    successes=0,
-                    failures=0,
-                    consecutive_failures=0,
+                .values(
+                    successes=SelectorHealthRow.successes + (1 if ok else 0),
+                    failures=SelectorHealthRow.failures + (0 if ok else 1),
+                    consecutive_failures=case(
+                        (literal(ok), 0), else_=SelectorHealthRow.consecutive_failures + 1
+                    ),
+                    last_success_at=case(
+                        (literal(ok), now), else_=SelectorHealthRow.last_success_at
+                    ),
+                    updated_at=now,
                 )
-                session.add(row)
-            if ok:
-                row.successes += 1
-                row.consecutive_failures = 0
-                row.last_success_at = datetime.now(UTC)
-            else:
-                row.failures += 1
-                row.consecutive_failures += 1
+            )
             await session.commit()
 
     async def recent_field_stats(self, site_slug: str, field: str) -> tuple[int, int]:

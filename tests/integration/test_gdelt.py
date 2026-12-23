@@ -11,7 +11,6 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from spiderforge.config.registry import SiteRegistry
-from spiderforge.contracts.models import CrawlJob
 from spiderforge.extraction import ExtractionEngine, SelectorHealthTracker
 from spiderforge.http import StaticFetcher
 from spiderforge.http.ratelimit import build_limiter

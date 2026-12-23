@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Awaitable, Callable
+from typing import cast
 from urllib.parse import urljoin
 
 import jmespath
@@ -61,7 +62,7 @@ async def _fetch_page(
             response = await session.get(url, headers=request_headers)
     if response.status_code != 200:
         raise RuntimeError(f"discovery fetch status {response.status_code}")
-    return response.content
+    return cast(bytes, response.content)
 
 
 class ApiDiscovery:
@@ -89,7 +90,10 @@ class ApiDiscovery:
             if await self._storage.get_state(url) is not None:
                 continue
             await self._queue.put(
-                CrawlJob(site_slug=config.slug, url=url, kind="discover")
+                CrawlJob(
+                    site_slug=config.slug, url=url, kind="discover",
+                ),
+                browser=config.requires_js,
             )
             enqueued += 1
         if enqueued:

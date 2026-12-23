@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from spiderforge.contracts.models import (
     ApiSourceConfig,
-    FieldSpec,
-    FieldType,
     SelectorStrategy,
     SiteConfig,
     StrategyKind,

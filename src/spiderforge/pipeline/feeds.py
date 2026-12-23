@@ -139,7 +139,8 @@ class FeedIngestion:
                     url=url,
                     kind="discover",
                     document_meta=entry if config.feed_extract else None,
-                )
+                ),
+                browser=config.requires_js,
             )
             enqueued += 1
         if enqueued:

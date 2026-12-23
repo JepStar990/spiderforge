@@ -43,6 +43,13 @@ log = slog.get_logger("ratelimit")
 Clock = Callable[[], float]
 
 
+class RateLimitCoordinationError(Exception):
+    """Shared rate-limit coordination (Redis) is unavailable in distributed
+    mode. Fail-closed: the caller DEFERS the job instead of fetching under a
+    weakened budget — two independent workers must never collectively exceed
+    a site's permitted request rate (issue #79)."""
+
+
 def log_local_fallback(key: str) -> None:
     log.error("redis_bucket_fallback", bucket=key)
 
@@ -115,15 +122,25 @@ return tostring((1 - tokens) / rate)
 class RedisBucket:
     """Shared token bucket coordinated through Redis (distributed mode).
 
-    Falls back to a local bucket when Redis is unreachable — workers keep
-    crawling politely instead of stalling (an alert fires via logs/metrics).
+    ``fail_closed`` (distributed deployments): a Redis outage raises
+    RateLimitCoordinationError — jobs defer rather than fetch under a
+    weakened budget. ``fail_closed=False`` (tests, standalone): falls back to
+    a local bucket so a single worker keeps crawling politely.
     """
 
-    def __init__(self, redis: Redis[bytes], domain: str, cfg: BucketConfig) -> None:
+    def __init__(
+        self,
+        redis: Redis[bytes],
+        domain: str,
+        cfg: BucketConfig,
+        *,
+        fail_closed: bool = False,
+    ) -> None:
         self._redis = redis
         self._key = f"rl:{domain}"
         self._rate = cfg.rate
         self._burst = cfg.burst
+        self._fail_closed = fail_closed
         self._fallback = TokenBucket(cfg.rate, cfg.burst)
         self._warned = False
 
@@ -133,10 +150,14 @@ class RedisBucket:
                 _LUA_TAKE, 1, self._key, self._rate, self._burst, time.time()
             )
             return float(wait)
-        except Exception:
+        except Exception as exc:
             if not self._warned:
                 self._warned = True
                 log_local_fallback(self._key)
+            if self._fail_closed:
+                raise RateLimitCoordinationError(
+                    f"redis coordination unavailable for {self._key}"
+                ) from exc
             return self._fallback.wait_for_token()
 
 
@@ -342,7 +363,11 @@ def build_limiter(
 
     if redis is None:
         return DomainLimiter(configs)
+    # Distributed mode: shared buckets fail CLOSED on coordination loss
+    # (issue #79) — independent workers never exceed a site's budget.
     return DomainLimiter(
         configs,
-        bucket_factory=lambda domain, cfg: RedisBucket(redis, domain, cfg),
+        bucket_factory=lambda domain, cfg: RedisBucket(
+            redis, domain, cfg, fail_closed=True
+        ),
     )

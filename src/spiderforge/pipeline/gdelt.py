@@ -165,7 +165,8 @@ class GdeltDiscovery:
                     url=url,
                     kind="discover",
                     document_meta=meta,
-                )
+                ),
+                browser=config.requires_js,
             )
             enqueued += 1
         if enqueued:

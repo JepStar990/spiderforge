@@ -7,7 +7,7 @@ deploy/prometheus/alerts.yml build on these names.
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Gauge, Histogram, Info
 
 # --- fetch layer ------------------------------------------------------------ #
 
@@ -90,6 +90,19 @@ URL_STATES = Counter(
 )
 
 QUEUE_SIZE = Gauge("spiderforge_queue_size", "Jobs waiting in the queue")
+QUEUE_OLDEST_AGE = Gauge(
+    "spiderforge_queue_oldest_job_age_seconds",
+    "Age of the oldest queued job — the expiry-policy alarm signal (issue #79)",
+)
+BUILD_INFO = Info(
+    "spiderforge_build_info",
+    "Deployed git sha and worker identity — deployment-consistency verification",
+)
+COORDINATION_FAILURES = Counter(
+    "spiderforge_rate_limit_coordination_failures_total",
+    "Jobs deferred because shared rate-limit coordination (Redis) was unavailable "
+    "— fail-closed: nothing was fetched under a weakened budget",
+)
 
 RAW_PAGES_STORED = Counter(
     "spiderforge_raw_pages_stored_total",
