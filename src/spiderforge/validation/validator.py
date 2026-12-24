@@ -91,11 +91,13 @@ class ContractValidator:
                     )
                 )
 
-        # 2. Duplicate detection: content hash + business key against history.
-        duplicate_hashes = 0
-        for record in records:
-            if await self._storage.is_known_hash(config.slug, record.record_hash):
-                duplicate_hashes += 1
+        # 2. Duplicate detection: content hash against history — one batched
+        # query for the whole record set (issue #87: a 634-item day-feed
+        # used to issue one SELECT per record).
+        known = await self._storage.known_hashes(
+            config.slug, [record.record_hash for record in records]
+        )
+        duplicate_hashes = sum(1 for r in records if r.record_hash in known)
         is_duplicate = duplicate_hashes > 0 and duplicate_hashes == len(records)
 
         # 3. Numeric anomalies against the 24h baseline.
