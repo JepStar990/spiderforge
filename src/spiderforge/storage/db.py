@@ -28,11 +28,16 @@ def build_engine(database_url: str, *, pool_size: int = 5) -> AsyncEngine:
         # SQLite has no server to pool against; a pool would only add
         # locking surprises across concurrent workers on one file.
         return create_async_engine(database_url)
+    # jit=off per connection (issue #85): the prod server's JIT is broken
+    # (llvmjit.so cannot load libLLVM-17.so.1) and intermittently aborts
+    # complex plans — JSONB payload checks grind jobs to the arq timeout.
+    # Same server_settings approach arachne already uses.
     return create_async_engine(
         database_url,
         pool_size=pool_size,
         max_overflow=10,
         pool_pre_ping=True,
+        connect_args={"server_settings": {"jit": "off"}},
     )
 
 
