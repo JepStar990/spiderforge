@@ -118,8 +118,9 @@ class StorageRepository(Protocol):
         self, url: str, content_hash: str
     ) -> tuple[bytes, str | None] | None:
         """(uncompressed body, content_type) for a stored version, or None."""
-    async def delete_raw_older_than(self, cutoff: datetime) -> int:
-        """Retention cleanup: drop raw pages stored before cutoff; returns count."""
+    async def delete_raw_older_than(self, cutoff: datetime, limit: int = 5000) -> int:
+        """Retention cleanup: drop archived raw pages stored before cutoff;
+        at most ``limit`` rows per call. Returns the count deleted."""
 
 
 class CrawlStateLookup(Protocol):

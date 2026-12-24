@@ -3,8 +3,10 @@
 ``PostgresRepository`` and ``SQLiteRepository`` share this code; the only
 dialect-specific behavior is the INSERT ... ON CONFLICT construct (both
 dialects support the same upsert syntax, but each has its own SQLAlchemy
-construct) and the JSON existence test (the ``?`` operator on Postgres,
-``IS NOT NULL`` on SQLite). Everything else is portable SQL.
+construct), the JSON existence test (the ``?`` operator on Postgres,
+``IS NOT NULL`` on SQLite), and the ingestion_outbox existence check
+(catalog lookup on Postgres, ``sqlite_master`` on SQLite) that gates
+retention. Everything else is portable SQL.
 
 Atomicity rules:
 - ``save_records`` writes records + updated crawl state in ONE transaction.
@@ -24,14 +26,21 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import (
+    BigInteger,
+    Column,
     ColumnElement,
     CursorResult,
+    MetaData,
     Numeric,
+    String,
+    Table,
     case,
     delete,
+    exists,
     func,
     literal,
     select,
+    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -47,6 +56,7 @@ from spiderforge.contracts.models import (
     SiteConfig,
     ValidationReport,
 )
+from spiderforge.monitoring import logging as slog
 from spiderforge.ports import SelectorHealthDelta
 from spiderforge.storage.models import (
     CrawlStateRow,
@@ -55,6 +65,18 @@ from spiderforge.storage.models import (
     RecordRow,
     SelectorHealthRow,
     SiteMetaRow,
+)
+
+log = slog.get_logger("repository")
+
+# arachne's ingestion_outbox, reflected (not owned) by spiderforge —
+# read-only. Retention keys on it: a raw page is deletable only when its
+# outbox row is COMMITTED, i.e. the archive has the blob read-back verified.
+_outbox_table = Table(
+    "ingestion_outbox",
+    MetaData(),
+    Column("raw_pages_id", BigInteger),
+    Column("status", String),
 )
 
 
@@ -318,14 +340,68 @@ class SqlRepository:
                 return None
             return (gzip.decompress(row.body), row.content_type)
 
-    async def delete_raw_older_than(self, cutoff: datetime) -> int:
+    async def _outbox_available(self, session: AsyncSession) -> bool:
+        """Whether ingestion_outbox exists and the role can read it.
+
+        Retention is a no-op without it: a blind fetched_at delete would
+        destroy raw pages the uploader has not archived yet. Postgres checks
+        the catalog and privileges; SQLite checks sqlite_master (the table
+        only exists in backends where the arachne trigger created it).
+        """
+        if self._is_postgres:
+            return bool(
+                await session.scalar(
+                    select(
+                        func.to_regclass("ingestion_outbox").is_not(None)
+                        & func.has_table_privilege("ingestion_outbox", "SELECT")
+                    )
+                )
+            )
+        found = await session.scalar(
+            text(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'ingestion_outbox' LIMIT 1"
+            )
+        )
+        return found is not None
+
+    async def delete_raw_older_than(
+        self, cutoff: datetime, limit: int = 5000
+    ) -> int:
         """Retention cleanup — only invoked when raw_retention_days > 0.
 
         Keys on fetched_at: the age of the captured version, not of the row.
+        Deletes only pages whose outbox row is COMMITTED — any-COMMITTED
+        implies the archive holds a read-back verified blob and arachne's
+        enqueue guards will never re-arm the row (see ADR-0005). The batch
+        caps one tick's transaction so the initial backlog purge keeps its
+        lock holds short while the worker inserts new raw pages.
         """
         async with self._sessions() as session:
+            if not await self._outbox_available(session):
+                log.warning(
+                    "raw_retention_skip",
+                    reason="ingestion_outbox missing or unreadable",
+                )
+                return 0
+            candidates = (
+                select(RawPageRow.id)
+                .where(
+                    RawPageRow.fetched_at < cutoff,
+                    exists(
+                        select(1)
+                        .select_from(_outbox_table)
+                        .where(
+                            _outbox_table.c.raw_pages_id == RawPageRow.id,
+                            _outbox_table.c.status == "COMMITTED",
+                        )
+                    ),
+                )
+                .order_by(RawPageRow.fetched_at)
+                .limit(limit)
+            )
             result = await session.execute(
-                delete(RawPageRow).where(RawPageRow.fetched_at < cutoff)
+                delete(RawPageRow).where(RawPageRow.id.in_(candidates))
             )
             await session.commit()
             return int(cast("CursorResult[Any]", result).rowcount or 0)

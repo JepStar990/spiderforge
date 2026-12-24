@@ -35,6 +35,7 @@ class Scheduler:
         refresh_limit_per_site: int = 200,
         sitemaps: SitemapIngestion | None = None,
         raw_retention_days: int = 0,
+        raw_retention_batch_size: int = 5000,
         api_discovery: ApiDiscovery | None = None,
         feeds: FeedIngestion | None = None,
         gdelt: GdeltDiscovery | None = None,
@@ -46,6 +47,7 @@ class Scheduler:
         self._limit = refresh_limit_per_site
         self._sitemaps = sitemaps
         self._raw_retention_days = raw_retention_days
+        self._raw_retention_batch_size = raw_retention_batch_size
         self._api_discovery = api_discovery
         self._feeds = feeds
         self._gdelt = gdelt
@@ -136,9 +138,13 @@ class Scheduler:
         scheduled = await self.schedule_due()
         if self._raw_retention_days > 0:
             # Server-side cleanup for operators who offload raw pages to
-            # cloud storage and keep only a rolling window locally.
+            # cloud storage and keep only a rolling window locally. The
+            # repository deletes only pages arachne has COMMITTED, in
+            # batches bounded by raw_retention_batch_size (ADR-0005).
             cutoff = datetime.now(UTC) - timedelta(days=self._raw_retention_days)
-            deleted = await self._storage.delete_raw_older_than(cutoff)
+            deleted = await self._storage.delete_raw_older_than(
+                cutoff, limit=self._raw_retention_batch_size
+            )
             if deleted:
                 log.info("raw_retention_cleanup", deleted=deleted, days=self._raw_retention_days)
         metrics.QUEUE_SIZE.set(await self._queue.size())
