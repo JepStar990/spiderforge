@@ -406,15 +406,21 @@ class SqlRepository:
         # explicit duplicates are counted via the quarantine/duplicate path.
         return None
 
-    async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
+    async def known_hashes(
+        self, site_slug: str, record_hashes: Sequence[str]
+    ) -> set[str]:
+        """Which of these hashes already exist — one query per batch, not
+        one per record (issue #87)."""
+        if not record_hashes:
+            return set()
         async with self._sessions() as session:
-            found = await session.scalar(
-                select(RecordRow.id).where(
+            found = await session.scalars(
+                select(RecordRow.record_hash).where(
                     RecordRow.site_slug == site_slug,
-                    RecordRow.record_hash == record_hash,
+                    RecordRow.record_hash.in_(record_hashes),
                 )
             )
-            return found is not None
+            return set(found)
 
     async def recent_numeric_stats(
         self, site_slug: str, field: str
