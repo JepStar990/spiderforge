@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 import subprocess
 import sys
+import warnings
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,7 +31,10 @@ from spiderforge.contracts.models import BucketConfig, CrawlJob
 from spiderforge.http.ratelimit import RateLimitCoordinationError, RedisBucket
 from spiderforge.queue.arq_backend import QUEUE_NAME, ArqQueue, job_id_for
 
-REDIS_URL = "redis://localhost:6379/15"  # db 15: isolated from everything else
+# Override (SPIDERFORGE_TEST_REDIS_URL) points the suite at the least-privilege
+# ACL user from docs/distributed.md — the Phase 2 gate runs it against the real
+# ACL. db 15: isolated from everything else.
+REDIS_URL = os.environ.get("SPIDERFORGE_TEST_REDIS_URL", "redis://localhost:6379/15")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -56,9 +61,11 @@ async def _wait_for(
 @pytest_asyncio.fixture
 async def redis() -> Redis[bytes]:
     client = Redis.from_url(REDIS_URL)
-    await client.flushdb()
+    # FLUSHDB is denied for the ACL user (@dangerous) — clean with an
+    # ACL-scoped scan instead (SCAN only returns keys the user may see).
+    async for key in client.scan_iter():
+        await client.delete(key)
     yield client
-    await client.flushdb()
     await client.aclose()
 
 
@@ -96,10 +103,19 @@ def _counting_fn(
     return crawl
 
 
-async def _stop_worker(task: asyncio.Task) -> None:
+async def _stop_worker(task: asyncio.Task, worker: Worker) -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    # arq's Worker owns a connection pool; a bare cancel leaks it and
+    # pytest 9's unraisable-exception collection fails the session at
+    # teardown (observed as noise-attributed failures in the Phase 2 gate).
+    # arq 0.28's close() calls the redis-py 5.x close() that is deprecated
+    # in favour of aclose(); under filterwarnings=error the DeprecationWarning
+    # aborts close() BEFORE the pool is actually closed, so suppress it here.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        await worker.close()
 
 
 # --------------------------------------------------------------- job identity
@@ -151,7 +167,7 @@ class TestDedupeLifecycle:
             assert await redis.zcard(QUEUE_NAME) == 1
             gate.set()
             await _wait_for(lambda: len(executions), equals=1, deadline_s=10)
-            await _stop_worker(task)
+            await _stop_worker(task, worker)
         finally:
             await queue.close()
         assert executions == ["dist-life|https://x.example.com/a|refresh"]
@@ -174,7 +190,7 @@ class TestDedupeLifecycle:
             assert await redis.zcard(QUEUE_NAME) == 0
             await queue.put(_job())  # legitimate refresh re-enqueues
             assert await redis.zcard(QUEUE_NAME) == 1
-            await _stop_worker(task)
+            await _stop_worker(task, worker)
         finally:
             await queue.close()
 
@@ -225,7 +241,7 @@ class TestDedupeLifecycle:
             # within one poll) — the dedupe guarantee is the OUTCOME: exactly
             # one retry execution, asserted below via attempts/executions.
             await _wait_for(lambda: len(executions), equals=1, deadline_s=15)
-            await _stop_worker(task)
+            await _stop_worker(task, worker)
         finally:
             await queue.close()
         assert attempts == [True, True]  # one failure + exactly one retry run
@@ -251,7 +267,7 @@ class TestDedupeLifecycle:
             assert await redis.zcard(QUEUE_NAME) == 1  # the in-flight member only
             gate.set()
             await _wait_for(lambda: len(executions), equals=1, deadline_s=10)
-            await _stop_worker(task)
+            await _stop_worker(task, worker)
         finally:
             await queue.close()
         assert executions == ["dist-life|https://x.example.com/a|refresh"]
@@ -332,7 +348,7 @@ class TestCrashRecovery:
             queue = ArqQueue(REDIS_URL)
             await queue.put(job)
             await _wait_for(lambda: len(executions), equals=1, deadline_s=10)
-            await _stop_worker(task)
+            await _stop_worker(task, replacement)
             await queue.close()
         finally:
             if proc.poll() is None:

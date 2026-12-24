@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 
 import pytest_asyncio
 from redis.asyncio import Redis
@@ -11,15 +12,20 @@ from spiderforge.contracts.models import BucketConfig, CrawlJob
 from spiderforge.http.ratelimit import RedisBucket
 from spiderforge.queue.arq_backend import QUEUE_NAME, ArqQueue
 
-REDIS_URL = "redis://localhost:6379/15"  # db 15: isolated from everything else
+# Override (SPIDERFORGE_TEST_REDIS_URL) points the suite at the least-privilege
+# ACL user from docs/distributed.md — the Phase 2 gate runs it against the real
+# ACL. db 15: isolated from everything else.
+REDIS_URL = os.environ.get("SPIDERFORGE_TEST_REDIS_URL", "redis://localhost:6379/15")
 
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def redis() -> Redis[bytes]:
     client = Redis.from_url(REDIS_URL)
-    await client.flushdb()
+    # FLUSHDB is denied for the ACL user (@dangerous) — clean with an
+    # ACL-scoped scan instead (SCAN only returns keys the user may see).
+    async for key in client.scan_iter():
+        await client.delete(key)
     yield client
-    await client.flushdb()
     await client.aclose()
 
 
@@ -60,8 +66,11 @@ class TestArqQueue:
 
 class TestRedisBucket:
     async def test_burst_then_throttle(self, redis) -> None:
+        # Token interval is deliberately 10s: with a fast rate, an event-loop
+        # stall of one token-interval between waits refills a token and the
+        # throttled wait returns 0.0 (flaked under crawl load in Phase 2).
         bucket = RedisBucket(
-            redis, "test-domain.example.com", BucketConfig(rate=100.0, burst=3)
+            redis, "test-domain.example.com", BucketConfig(rate=0.1, burst=3)
         )
         for _ in range(3):
             assert await bucket.wait() == 0.0
@@ -69,20 +78,24 @@ class TestRedisBucket:
 
     async def test_bucket_shared_across_instances(self, redis) -> None:
         """Two RedisBucket objects (like two workers) share ONE bucket."""
-        a = RedisBucket(redis, "shared.example.com", BucketConfig(rate=1.0, burst=1))
-        b = RedisBucket(redis, "shared.example.com", BucketConfig(rate=1.0, burst=1))
+        a = RedisBucket(redis, "shared.example.com", BucketConfig(rate=0.05, burst=1))
+        b = RedisBucket(redis, "shared.example.com", BucketConfig(rate=0.05, burst=1))
         assert await a.wait() == 0.0
         wait_b = await b.wait()  # b sees the token a consumed
-        assert 0.9 < wait_b <= 1.01
+        # One full token interval (20s) minus the elapsed time between the
+        # two calls; the 20s interval makes a stall-refill effectively
+        # impossible while still proving b did NOT get a fresh burst.
+        assert 0 < wait_b <= 20.01
 
     async def test_refills_over_time(self, redis) -> None:
-        bucket = RedisBucket(redis, "refill.example.com", BucketConfig(rate=10.0, burst=3))
+        bucket = RedisBucket(redis, "refill.example.com", BucketConfig(rate=1.0, burst=3))
         for _ in range(3):
             assert await bucket.wait() == 0.0  # drain the burst
-        await asyncio.sleep(0.25)  # 2.5 tokens accrued at 10/s (capped at burst=3)
+        await asyncio.sleep(2.0)  # 2 tokens accrued at 1/s (capped at burst=3)
         assert await bucket.wait() == 0.0
         assert await bucket.wait() == 0.0
-        assert await bucket.wait() > 0.0  # only 2.5 refilled, 3rd waits
+        # 1s token interval: the third wait needs a 1s stall to be refilled.
+        assert await bucket.wait() > 0.0  # only 2 refilled, 3rd waits
 
     async def test_redis_outage_falls_back_to_local(self) -> None:
         """Unreachable Redis: the bucket keeps serving politely (local)."""

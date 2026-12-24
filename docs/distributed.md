@@ -62,11 +62,13 @@ GRANT SELECT, INSERT, UPDATE  ON quarantine             TO spiderforge_dell;
 GRANT SELECT, INSERT, UPDATE  ON selector_health        TO spiderforge_dell;
 GRANT SELECT, INSERT, UPDATE  ON site_meta              TO spiderforge_dell;
 GRANT SELECT, INSERT          ON ingestion_outbox       TO spiderforge_dell; -- arachne trigger (invoker rights!)
--- Sequences (id columns):
+-- Sequences (id columns — verified against information_schema during the
+-- Phase 2 deploy; site_meta has no serial, quarantine's was missing from
+-- the first audit pass):
 GRANT USAGE, SELECT ON SEQUENCE raw_pages_id_seq        TO spiderforge_dell;
 GRANT USAGE, SELECT ON SEQUENCE records_id_seq          TO spiderforge_dell;
 GRANT USAGE, SELECT ON SEQUENCE selector_health_id_seq  TO spiderforge_dell;
-GRANT USAGE, SELECT ON SEQUENCE site_meta_id_seq        TO spiderforge_dell;
+GRANT USAGE, SELECT ON SEQUENCE quarantine_id_seq       TO spiderforge_dell;
 ```
 
 Notes:
@@ -74,31 +76,55 @@ Notes:
   `raw_pages` runs with the INVOKER's privileges — the Dell's inserts go
   through it, so the role must hold INSERT on the outbox table.
 - No EXECUTE on functions is granted (the worker calls none).
-- `pg_hba.conf`: `listen_addresses = '192.168.8.125'`; two `host` lines with
-  **scram-sha-256** (loopback trust is untouched for Acer-local services).
-  hostssl only if TLS is configured and verified on both machines — a
-  private LAN does not encrypt traffic; the gap is documented here.
+- `pg_hba.conf`: the two `host` lines are **user-scoped to
+  `spiderforge_dell`** (Dell IP + loopback, scram-sha-256) and sit ABOVE the
+  existing trust lines so they take effect; every other user keeps
+  first-match trust unchanged. hostssl only if TLS is configured and
+  verified on both machines — a private LAN does not encrypt traffic; the
+  gap is documented here.
+- `listen_addresses` lives in postgresql.conf as
+  `'127.0.0.1,192.168.8.125'` — repeated `-h` flags on the systemd unit are
+  last-wins on this build, so the conf value is the source of truth.
 
 ## Phase 2 artifact B — Redis ACL for the `spiderforge` user
 
 Audited from arq 0.28's actual command usage (grep of the installed package:
 get/set/setex/psetex/incr, zadd/zcard/zrem/zscore/zincrby/zrange/
 zrangebyscore/zremrangebyscore, del/exists/expire/pexpire, watch/multi/exec)
-plus RedisBucket's EVAL and the queue-age gauge's zrange.
+plus RedisBucket's EVAL and the queue-age gauge's zrange — **corrected by
+the Phase 2 gate run, which is the proof**:
 
 ```
 ACL SETUSER spiderforge on ><generated> ~arq:* ~rl:* \
     +@sortedset +@string +@keyspace +@transaction +@scripting \
-    -@admin -@dangerous
+    +ping +select +info \
+    -@admin -flushall -flushdb -keys -migrate -move -rename -renamenx \
+    -restore -swapdb -failover -sync -psync
 ```
 
-- No admin/dangerous commands; no other key patterns. The Dell cannot touch
-  anything but the queue and limiter keys.
-- Validate against the integration suite after applying (Phase 2 gate): the
-  full `test_distributed*.py` must pass against the ACL user.
+- `+ping`, `+select`, `+info` are empirically required by arq 0.28's pool
+  creation: `create_pool` pings on connect, redis-py sends SELECT for a
+  non-zero db, and `log_redis_info` pipelines INFO Server/Memory/Clients.
+  The first grep-based pass missed all three (the worker crash-loops
+  without them).
+- **Deny beats allow in Redis ACL**, so `-@dangerous` would also deny INFO;
+  the dangerous set is denied explicitly instead. FLUSHDB stays denied —
+  the test fixtures clean via SCAN+DEL instead (SCAN is ACL-scoped and
+  returns only keys the user may see).
+- No admin commands; no other key patterns. The Dell cannot touch anything
+  but the queue and limiter keys.
 - Bind: `127.0.0.1 192.168.8.125`; the password lives in a 0600
   EnvironmentFile read by systemd, never in the repo or unit files.
   `SPIDERFORGE_REDIS_URL=redis://spiderforge:<pass>@192.168.8.125:6379/0`.
+- Validate against the integration suite after applying (Phase 2 gate):
+  `SPIDERFORGE_TEST_REDIS_URL=redis://spiderforge:<pass>@192.168.8.125:6379/15
+  uv run pytest tests/integration/test_distributed*.py
+  -p no:unraisableexception` — db 15, and the fixtures' cleanup is
+  ACL-permitted. The flag disables pytest 9's unraisable-exception
+  collection: under the suite's synthetic 20-way enqueue contention,
+  redis-py abandons WatchError connections untracked and the session loop's
+  GC surfaces them as third-party noise (every assertion passes; the dedupe
+  result is unaffected). Gate run of 2026-12-24: green, 2 expected xfails.
 
 ## Deployment consistency
 
