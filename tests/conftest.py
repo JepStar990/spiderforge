@@ -36,6 +36,15 @@ async def db_url() -> str:
     cfg = AlembicConfig(str(ini_path))
     cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
     alembic_command.upgrade(cfg, "head")
+    # arachne's ingestion_outbox lives only where its trigger runs (prod).
+    # Retention tests need the same table; the mirror carries exactly the
+    # two columns spiderforge's outbox-aware delete reads.
+    conn = await asyncpg.connect(TEST_DB_URL.replace("+asyncpg", ""))
+    await conn.execute(
+        "CREATE TABLE IF NOT EXISTS ingestion_outbox ("
+        "raw_pages_id BIGINT NOT NULL, status VARCHAR(16) NOT NULL)"
+    )
+    await conn.close()
     return TEST_DB_URL
 
 
@@ -56,7 +65,7 @@ async def repository(db_url: str):
         await session.execute(
             text(
                 "TRUNCATE crawl_state, records, quarantine, selector_health, "
-                "site_meta, raw_pages"
+                "site_meta, raw_pages, ingestion_outbox"
             )
         )
         await session.commit()

@@ -67,9 +67,14 @@ class Settings(BaseSettings):
     # Bounded browser pool; low on memory-constrained hosts.
     browser_budget_total: int = 1
 
-    # Raw-page retention: 0 keeps bodies forever (the operator offloads to
-    # cloud storage and may later set a server-side cleanup window, e.g. 3).
+    # Raw-page retention: 0 keeps bodies forever. When enabled, only pages
+    # whose ingestion_outbox row is COMMITTED (arachne archived + verified
+    # them) are deleted — see docs/adrs/0005-outbox-aware-raw-retention.md.
     raw_retention_days: int = 0
+    # Rows deleted per scheduler tick while retention drains its backlog:
+    # 5000 per 30s tick clears ~250k old pages in ~25 min, keeping each
+    # transaction's lock hold short so the live worker keeps inserting.
+    raw_retention_batch_size: int = 5000
 
     @property
     def resolved_config_dir(self) -> Path:

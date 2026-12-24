@@ -11,8 +11,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy import func, select, text
 
 from spiderforge.config.registry import SiteRegistry
 from spiderforge.contracts.models import CrawlJob, CrawlStateEnum
@@ -71,13 +73,65 @@ NO_RETAIN_YAML = SITE_YAML.replace(
 )
 
 
+def _create_outbox_mirror(engine) -> None:
+    """SQLite mirror of arachne's ingestion_outbox (its migration owns the
+    table in prod). Same sync-pysqlite trick as ensure_schema: aiosqlite
+    cannot run DDL synchronously."""
+    sync_engine = create_sync_engine(engine.url.set(drivername="sqlite+pysqlite"))
+    try:
+        with sync_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS ingestion_outbox ("
+                    "raw_pages_id INTEGER NOT NULL, status TEXT NOT NULL)"
+                )
+            )
+    finally:
+        sync_engine.dispose()
+
+
 @pytest_asyncio.fixture
 async def sqlite_repo(tmp_path: Path) -> SQLiteRepository:
+    engine = build_engine(f"sqlite+aiosqlite:///{tmp_path / 'spiderforge.db'}")
+    ensure_schema(engine)
+    _create_outbox_mirror(engine)
+    repo = SQLiteRepository(build_session_factory(engine))
+    yield repo
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def sqlite_repo_no_outbox(tmp_path: Path) -> SQLiteRepository:
+    """Same repo, but without ingestion_outbox — the litmus/loadtest shape."""
     engine = build_engine(f"sqlite+aiosqlite:///{tmp_path / 'spiderforge.db'}")
     ensure_schema(engine)
     repo = SQLiteRepository(build_session_factory(engine))
     yield repo
     await engine.dispose()
+
+
+async def _raw_page_id(repo, url: str, content_hash: str) -> int:
+    async with repo._sessions() as session:  # test-introspection only
+        return await session.scalar(
+            select(RawPageRow.id).where(
+                RawPageRow.url == url,
+                RawPageRow.content_hash == content_hash,
+            )
+        )
+
+
+async def _set_outbox_status(repo, raw_page_id: int, status: str) -> None:
+    """Attach one outbox row to a raw page — the arachne trigger's job in
+    prod. Test-introspection only."""
+    async with repo._sessions() as session:
+        await session.execute(
+            text(
+                "INSERT INTO ingestion_outbox (raw_pages_id, status) "
+                "VALUES (:raw_pages_id, :status)"
+            ),
+            {"raw_pages_id": raw_page_id, "status": status},
+        )
+        await session.commit()
 
 
 def make_worker(repository, registry, http_client):
@@ -148,12 +202,114 @@ class TestRawPageRepository:
         recent = datetime.now(UTC)
         await sqlite_repo.save_raw_page("s1", "https://x.test/old", old, "h-old", None, b"old")
         await sqlite_repo.save_raw_page("s1", "https://x.test/new", recent, "h-new", None, b"new")
+        await _set_outbox_status(
+            sqlite_repo, await _raw_page_id(sqlite_repo, "https://x.test/old", "h-old"), "COMMITTED"
+        )
+        await _set_outbox_status(
+            sqlite_repo, await _raw_page_id(sqlite_repo, "https://x.test/new", "h-new"), "COMMITTED"
+        )
 
         cutoff = datetime.now(UTC) - timedelta(days=3)
         deleted = await sqlite_repo.delete_raw_older_than(cutoff)
         assert deleted == 1
         assert await sqlite_repo.get_raw_page("https://x.test/old", "h-old") is None
         assert await sqlite_repo.get_raw_page("https://x.test/new", "h-new") == (b"new", None)
+
+    @pytest.mark.parametrize(
+        "status",
+        ["PENDING", "PROCESSING", "UPLOADED", "VERIFIED", "RETRYING", "FAILED", "QUARANTINED"],
+    )
+    async def test_retention_keeps_pages_not_committed(
+        self, sqlite_repo: SQLiteRepository, status: str
+    ) -> None:
+        # A page whose outbox row is not COMMITTED has no verified blob in
+        # the archive yet — deleting it would destroy the only copy.
+        old = datetime.now(UTC) - timedelta(days=10)
+        await sqlite_repo.save_raw_page("s1", "https://x.test/old", old, "h-old", None, b"old")
+        await _set_outbox_status(
+            sqlite_repo, await _raw_page_id(sqlite_repo, "https://x.test/old", "h-old"), status
+        )
+
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        deleted = await sqlite_repo.delete_raw_older_than(cutoff)
+        assert deleted == 0
+        assert await sqlite_repo.get_raw_page("https://x.test/old", "h-old") == (b"old", None)
+
+    async def test_retention_deletes_after_quarantine_rearm(
+        self, sqlite_repo: SQLiteRepository
+    ) -> None:
+        # Poisoned revision 0 was quarantined and re-armed; revision 1 made
+        # it to the archive. Any-COMMITTED means the page is safe to drop.
+        old = datetime.now(UTC) - timedelta(days=10)
+        await sqlite_repo.save_raw_page("s1", "https://x.test/old", old, "h-old", None, b"old")
+        page_id = await _raw_page_id(sqlite_repo, "https://x.test/old", "h-old")
+        await _set_outbox_status(sqlite_repo, page_id, "QUARANTINED")
+        await _set_outbox_status(sqlite_repo, page_id, "COMMITTED")
+
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        deleted = await sqlite_repo.delete_raw_older_than(cutoff)
+        assert deleted == 1
+        assert await sqlite_repo.get_raw_page("https://x.test/old", "h-old") is None
+
+    async def test_retention_batches_per_call(
+        self, sqlite_repo: SQLiteRepository
+    ) -> None:
+        old = datetime.now(UTC) - timedelta(days=10)
+        for i in range(3):
+            url = f"https://x.test/old-{i}"
+            await sqlite_repo.save_raw_page("s1", url, old, f"h-old-{i}", None, b"old")
+            await _set_outbox_status(
+                sqlite_repo, await _raw_page_id(sqlite_repo, url, f"h-old-{i}"), "COMMITTED"
+            )
+
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        first = await sqlite_repo.delete_raw_older_than(cutoff, limit=2)
+        second = await sqlite_repo.delete_raw_older_than(cutoff, limit=2)
+        third = await sqlite_repo.delete_raw_older_than(cutoff, limit=2)
+        assert (first, second, third) == (2, 1, 0)
+
+    async def test_retention_skips_when_outbox_missing(
+        self, sqlite_repo_no_outbox: SQLiteRepository
+    ) -> None:
+        # Backends where arachne never created the outbox (litmus/loadtest,
+        # bare SQLite) must skip retention instead of blind-deleting.
+        old = datetime.now(UTC) - timedelta(days=10)
+        await sqlite_repo_no_outbox.save_raw_page(
+            "s1", "https://x.test/old", old, "h-old", None, b"old"
+        )
+
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        deleted = await sqlite_repo_no_outbox.delete_raw_older_than(cutoff)
+        assert deleted == 0
+        assert await sqlite_repo_no_outbox.get_raw_page("https://x.test/old", "h-old") == (
+            b"old",
+            None,
+        )
+
+
+class TestRawPageRetentionPostgres:
+    async def test_outbox_aware_delete_on_postgres(self, repository) -> None:
+        # The prod dialect: catalog + privilege check and the EXISTS join
+        # render as real Postgres SQL.
+        old = datetime.now(UTC) - timedelta(days=10)
+        await repository.save_raw_page("s1", "https://x.test/old", old, "h-old", None, b"old")
+        await repository.save_raw_page("s1", "https://x.test/new", old, "h-new", None, b"new")
+        await _set_outbox_status(
+            repository,
+            await _raw_page_id(repository, "https://x.test/old", "h-old"),
+            "COMMITTED",
+        )
+        await _set_outbox_status(
+            repository,
+            await _raw_page_id(repository, "https://x.test/new", "h-new"),
+            "PENDING",
+        )
+
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        deleted = await repository.delete_raw_older_than(cutoff)
+        assert deleted == 1
+        assert await repository.get_raw_page("https://x.test/old", "h-old") is None
+        assert await repository.get_raw_page("https://x.test/new", "h-new") == (b"new", None)
 
 
 class TestRawPageEndToEnd:
