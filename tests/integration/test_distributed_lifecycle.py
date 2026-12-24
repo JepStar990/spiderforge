@@ -29,6 +29,7 @@ from redis.asyncio import Redis
 
 from spiderforge.contracts.models import BucketConfig, CrawlJob
 from spiderforge.http.ratelimit import RateLimitCoordinationError, RedisBucket
+from spiderforge.ports import SelectorHealthDelta
 from spiderforge.queue.arq_backend import QUEUE_NAME, ArqQueue, job_id_for
 
 # Override (SPIDERFORGE_TEST_REDIS_URL) points the suite at the least-privilege
@@ -383,7 +384,19 @@ class TestSelectorHealthUpsert:
         """#66: two workers first-touching the same selector must not race."""
 
         async def record(ok: bool) -> None:
-            await repository.record_selector_health("race-site", "price", 0, ok)
+            await repository.record_selector_health_batch(
+                [
+                    SelectorHealthDelta(
+                        site_slug="race-site",
+                        field="price",
+                        strategy_index=0,
+                        successes=1 if ok else 0,
+                        failures=0 if ok else 1,
+                        last_ok=ok,
+                        consecutive_delta=0 if ok else 1,
+                    )
+                ]
+            )
 
         await asyncio.gather(*(record(ok) for ok in ([True] * 5 + [False] * 5)))
 

@@ -73,15 +73,21 @@ class ExtractValidateStoreStage:
         # Shadow mode: a version bump runs the new config against the stored
         # active one — one fetch, two parses, storage always from active.
         store_config = config
-        if self._shadow is not None:
-            decision = await self._shadow.resolve(config)
-            store_config = decision.store_config
-            if decision.shadow_config is not None:
-                await self._shadow.evaluate(
-                    result.body or b"", decision.store_config, decision.shadow_config
-                )
+        try:
+            if self._shadow is not None:
+                decision = await self._shadow.resolve(config)
+                store_config = decision.store_config
+                if decision.shadow_config is not None:
+                    await self._shadow.evaluate(
+                        result.body or b"", decision.store_config, decision.shadow_config
+                    )
 
-        extraction = await self._engine.extract(result.body or b"", store_config)
+            extraction = await self._engine.extract(result.body or b"", store_config)
+        finally:
+            # #88: selector-health deltas aggregate in memory during the job;
+            # one batched write per job, success or failure. Shadow parses
+            # share the same tracker, so this single flush covers both.
+            await self._engine.flush_health()
         records = build_records(extraction, store_config, result.url, fetched_at=now)
 
         state.content_hash = result.content_hash
