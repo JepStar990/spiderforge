@@ -9,6 +9,7 @@ vs sqlite).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -63,8 +64,12 @@ class StorageRepository(Protocol):
         """Delete all crawl_state rows for a site; returns the count deleted."""
     async def list_due(self, site_slug: str, now: datetime, limit: int) -> list[CrawlState]:
         """Active states whose next_due_at has passed, for the scheduler."""
-    async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
-        """Has this content hash already been stored for the site?"""
+    async def known_hashes(self, site_slug: str, record_hashes: Sequence[str]) -> set[str]:
+        """Which of these content hashes are already stored for the site?
+
+        Batched: one query for the whole record set instead of one per
+        record (issue #87 — a 634-item day-feed used to issue 634 SELECTs).
+        """
     async def recent_numeric_stats(
         self, site_slug: str, field: str
     ) -> tuple[float, float, int] | None:

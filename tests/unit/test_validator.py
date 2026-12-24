@@ -13,7 +13,7 @@ class FakeStorage:
     """In-memory storage double — the validator only touches these methods."""
 
     def __init__(self, **overrides: object) -> None:
-        self.known_hashes: set[str] = set(overrides.pop("known_hashes", set()))
+        self._known_hashes: set[str] = set(overrides.pop("known_hashes", set()))
         self.numeric_stats: tuple[float, float, int] | None = overrides.pop(
             "numeric_stats", None
         )
@@ -21,9 +21,9 @@ class FakeStorage:
         self.version: int | None = overrides.pop("version", None)
         self.overrides = overrides
 
-    async def is_known_hash(self, site_slug: str, record_hash: str) -> bool:
+    async def known_hashes(self, site_slug: str, record_hashes: list[str]) -> set[str]:
         del site_slug
-        return record_hash in self.known_hashes
+        return self._known_hashes & set(record_hashes)
 
     async def recent_numeric_stats(
         self, site_slug: str, field: str
