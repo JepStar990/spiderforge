@@ -164,3 +164,12 @@ class ExtractionEngine:
         await self._health.record(
             config.slug, field.name, index, ok, strategy.kind.value
         )
+
+    async def flush_health(self) -> None:
+        """Persist the job's aggregated selector-health deltas (issue #88).
+
+        Called by the pipeline stage once per job (success or failure);
+        extraction itself only aggregates in memory.
+        """
+        if self._health is not None:
+            await self._health.flush()

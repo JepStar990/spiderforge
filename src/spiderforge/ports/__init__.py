@@ -9,6 +9,8 @@ vs sqlite).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -21,6 +23,26 @@ from spiderforge.contracts.models import (
     SiteConfig,
     ValidationReport,
 )
+
+
+@dataclass(frozen=True)
+class SelectorHealthDelta:
+    """Aggregated selector outcomes for one (site, field, strategy) key.
+
+    ``successes``/``failures`` are plain increments. ``consecutive_delta`` is
+    the net change to the persisted consecutive-failure streak this batch
+    produced (0 when the batch ended with a success — that resets the
+    streak). Computed by the tracker, applied atomically by the repository
+    (issue #88).
+    """
+
+    site_slug: str
+    field: str
+    strategy_index: int
+    successes: int
+    failures: int
+    last_ok: bool
+    consecutive_delta: int
 
 
 class QueueBackend(Protocol):
@@ -51,9 +73,9 @@ class StorageRepository(Protocol):
     async def quarantine(
         self, records: list[ScrapedRecord], report: ValidationReport
     ) -> None: ...
-    async def record_selector_health(
-        self, site_slug: str, field: str, strategy_index: int, ok: bool
-    ) -> None: ...
+    async def record_selector_health_batch(self, entries: Sequence[SelectorHealthDelta]) -> None:
+        """Persist aggregated selector outcomes — one write per
+        (site, field, strategy) key per job, not one per item (issue #88)."""
     async def recent_field_stats(self, site_slug: str, field: str) -> tuple[int, int]:
         """(non_missing, total) over the recent window for fill-rate tracking."""
     async def record_duplicate_seen(self, record_hash: str, site_slug: str) -> None: ...
