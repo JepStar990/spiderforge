@@ -389,6 +389,7 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
     import asyncio
 
     from spiderforge.monitoring.logging import setup_logging
+    from spiderforge.monitoring.server import start_metrics_server
     from spiderforge.pipeline import Scheduler
     from spiderforge.pipeline.api_discovery import ApiDiscovery
     from spiderforge.pipeline.feeds import FeedIngestion
@@ -410,9 +411,25 @@ def cmd_run_scheduler(args: argparse.Namespace) -> None:
         feeds=FeedIngestion(stack.client, stack.storage, stack.queue),
         gdelt=GdeltDiscovery(stack.storage, stack.queue, client=stack.client),
     )
-    print(f"spiderforge scheduler: running, sha={_deployed_sha()[:12]}")
+
+    async def main_async() -> None:
+        # The queue-age gauge is computed here every tick; serve it on a
+        # dedicated port so the worker's metrics_port stays untouched
+        # (issue #91).
+        metrics_runner = await start_metrics_server(
+            settings.scheduler_metrics_port, host=settings.metrics_host
+        )
+        print(
+            f"spiderforge scheduler: running, sha={_deployed_sha()[:12]}, "
+            f"metrics={settings.metrics_host}:{settings.scheduler_metrics_port}"
+        )
+        try:
+            await scheduler.run()
+        finally:
+            await metrics_runner.cleanup()
+
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(scheduler.run())
+        asyncio.run(main_async())
 
 
 def cmd_migrate(args: argparse.Namespace) -> None:

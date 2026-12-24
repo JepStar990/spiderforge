@@ -135,6 +135,10 @@ ACL SETUSER spiderforge on ><generated> ~arq:* ~rl:* \
 - Configs reach the Dell via the deploy step (rsync at the pinned sha +
   controlled unit restart), not blind hourly sync. The Dell never expands
   onedayonly URLs, so runtime divergence of that generated file is harmless.
+- Metrics: the worker serves `/metrics` on `SPIDERFORGE_METRICS_PORT`
+  (8001); the scheduler-only process serves its own (the queue-age gauge)
+  on `SPIDERFORGE_SCHEDULER_METRICS_PORT` (8002). Both honor
+  `SPIDERFORGE_METRICS_HOST`.
 
 ## Rate limiting: two separate controls
 

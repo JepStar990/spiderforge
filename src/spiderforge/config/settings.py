@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     metrics_port: int = 8001
     metrics_host: str = "0.0.0.0"
 
+    # The scheduler-only process serves its own metrics (the queue-age gauge)
+    # on a dedicated port — the worker owns metrics_port (issue #91).
+    scheduler_metrics_port: int = 8002
+
     otel_enabled: bool = False
     otel_exporter_endpoint: str = "http://localhost:4317"
 
