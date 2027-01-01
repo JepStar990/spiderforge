@@ -8,6 +8,8 @@ from spiderforge.config.registry import SiteRegistry
 from spiderforge.contracts.models import (
     CrawlJob,
     CrawlStateEnum,
+    FetchRequest,
+    FetchResult,
     SiteConfig,
 )
 from spiderforge.http import StaticFetcher
@@ -56,6 +58,21 @@ def make_worker(registry: SiteRegistry, repository, http_client, queue: MemoryQu
     return CrawlWorker(
         queue, repository, limiter, registry, fetcher, robots, concurrency=1
     )
+
+
+class _CrashOnPathFetcher:
+    """Fetcher that raises an untyped error for one URL path and delegates
+    everything else — stands in for a raw transport/driver failure that
+    escapes the Retryable/PermanentFetchError typing."""
+
+    def __init__(self, delegate: StaticFetcher, crash_path: str) -> None:
+        self._delegate = delegate
+        self._crash_path = crash_path
+
+    async def fetch(self, request: FetchRequest) -> FetchResult:
+        if self._crash_path in request.url:
+            raise RuntimeError("simulated driver crash")
+        return await self._delegate.fetch(request)
 
 
 class TestWorkerIncremental:
@@ -241,6 +258,43 @@ class TestWorkerFailures:
         assert state is not None
         assert state.state == CrawlStateEnum.ACTIVE
         assert state.content_hash
+
+    async def test_raw_fetch_exception_does_not_leak_limiter_slot(
+        self, fixture_server, repository, http_client, tmp_path
+    ) -> None:
+        # initial_concurrency=1: a single leaked slot would park every later
+        # job for this domain on acquire forever (the #95 livelock).
+        cfg = site_config(
+            fixture_server.base_url,
+            rate_limit={
+                "bucket": {"rate": 100.0, "burst": 20},
+                "aimd": {"initial_concurrency": 1, "max_concurrency": 1},
+                "circuit_breaker": {
+                    "failure_threshold": 0.5,
+                    "min_samples": 4,
+                    "recovery_timeout_s": 0.3,
+                    "half_open_probes": 2,
+                },
+            },
+        )
+        registry = TestWorkerIncremental._registry(tmp_path, cfg)
+        queue = MemoryQueue()
+        worker = make_worker(registry, repository, http_client, queue)
+        worker._static = _CrashOnPathFetcher(worker._static, "/errors/")
+
+        # First delivery crashes with an untyped error: process() nacks it.
+        await worker.process(
+            CrawlJob(site_slug=cfg.slug, url=f"{fixture_server.base_url}/errors/transient")
+        )
+
+        # The slot must have been returned: a second job for the same
+        # domain completes instead of parking on acquire.
+        url = f"{fixture_server.base_url}/page/hello"
+        async with asyncio.timeout(2):
+            await worker.process(CrawlJob(site_slug=cfg.slug, url=url))
+        state = await repository.get_state(url)
+        assert state is not None
+        assert state.state == CrawlStateEnum.ACTIVE
 
 
 class TestWorkerInfraRecovery:
